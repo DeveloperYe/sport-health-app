@@ -2,18 +2,11 @@
 import { autoSyncSteps } from '@/utils/cloud.js'
 import { nativeStepsEnsure } from '@/utils/native-steps.js'
 import { initTheme, applyTheme, getMode } from '@/utils/theme.js'
-import { initPalette } from '@/utils/palette-apply.js'
-import { maybeAutoSync } from '@/utils/sync-client.js'
-
-import { startWaterReminder, stopWaterReminder, getReminderCfg, consumeWaterLaunchArgs } from '@/utils/water-reminder.js'
 
 export default {
   onLaunch: function () {
     // 主题要在首帧就定下来，否则会先闪一下默认暗色
     initTheme()
-    // 配色同理：把上次选的那套注入（默认 mint，与 theme.scss 一致）
-    // 必须在这里跑，否则刷新后会回到默认配色
-    initPalette()
   },
   onShow: function () {
     // 回到前台时如果设的是「跟随系统」，重算一次（用户可能在后台改了系统深色模式）
@@ -22,12 +15,6 @@ export default {
     nativeStepsEnsure()
     // 启动/回到前台时自动同步今日步数（Android 原生计步器 / 微信运动）
     autoSyncSteps()
-    // 每天第一次打开把数据同步到云端（未登录/未配置时静默跳过，失败只记状态、不打扰用户）
-    try {
-      maybeAutoSync()
-    } catch (e) {
-      /* ignore */
-    }
   },
   onHide: function () {},
 }

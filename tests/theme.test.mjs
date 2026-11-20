@@ -65,7 +65,7 @@ test('切换主题会同步原生壳（导航栏/窗口/tabBar）', () => {
   assert.ok(calls.nav.length >= 1, '应调用 setNavigationBarColor')
   assert.ok(calls.bg.length >= 1, '应调用 setBackgroundColor')
   assert.ok(calls.tab.length >= 1, '应调用 setTabBarStyle')
-  assert.equal(calls.nav[0].backgroundColor, '#eef4f6')
+  assert.equal(calls.nav[0].backgroundColor, '#f4f6f8')
   assert.equal(calls.nav[0].frontColor, '#000000')
 })
 
