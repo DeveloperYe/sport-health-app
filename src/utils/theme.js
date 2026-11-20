@@ -85,20 +85,10 @@ export function palette() {
   }
 }
 
-import { PALETTES } from './palette-presets.js'
-import { getPalette, onPaletteChange } from './palette-apply.js'
-
-/** 当前配色下某主题的页面底色（原来写死 #0b0d10 / #f4f6f8，是旧配色；与页面实际底色不一致 → 切页闪一下） */
-export function pageBgOf(theme) {
-  const p = PALETTES[getPalette()] || PALETTES.mint
-  const v = p[theme === 'dark' ? 'dark' : 'light'] || {}
-  return v['--bg-page'] || (theme === 'dark' ? '#0e161c' : '#eef4f6')
-}
-
 /** 同步原生壳（状态栏 / 导航栏 / tabBar / 窗口底色），否则切了主题刘海和底栏还是旧色 */
 function applyNative(theme) {
   const dark = theme === 'dark'
-  const bg = pageBgOf(theme)
+  const bg = dark ? '#0b0d10' : '#f4f6f8'
   const front = dark ? '#ffffff' : '#000000'
   callApi(() => uni.setNavigationBarColor({ frontColor: front, backgroundColor: bg }))
   callApi(() =>
@@ -203,7 +193,7 @@ export function initTheme() {
 /** 给所有页面注入的主题 mixin */
 export const themeMixin = {
   data() {
-    return { themeMode: mode, theme: current, paletteKey: getPalette() }
+    return { themeMode: mode, theme: current }
   },
   computed: {
     themeClass() {
@@ -212,21 +202,8 @@ export const themeMixin = {
     isDark() {
       return this.theme === 'dark'
     },
-    /**
-     * 配色变量，绑在页面根元素上。
-     * 为什么不能只靠"往 document.head 注入 <style>"：App 端 App.vue 的 onLaunch 跑在逻辑层，
-     * 那里没有 document；而且每个页面是独立 webview，注入到 A 页的样式不会带到 B 页
-     * ⇒ 换配色后别的页面仍是默认色，切页时先闪一下默认色。绑在根元素上则每页都跟着走。
-     */
-    paletteStyle() {
-      const p = PALETTES[this.paletteKey] || PALETTES.mint
-      return p[this.theme === 'dark' ? 'dark' : 'light'] || {}
-    },
   },
   created() {
-    this.__offPalette = onPaletteChange((k) => {
-      this.paletteKey = k
-    })
     this.__offTheme = onThemeChange((st) => {
       this.themeMode = st.mode
       this.theme = st.theme
@@ -235,21 +212,11 @@ export const themeMixin = {
     if (this.theme !== current) this.theme = current
     if (this.themeMode !== mode) this.themeMode = mode
   },
-  // 每页进页/回前台都把原生窗口底色对齐一次：新页面是新建的 webview，
-  // 不对齐就会先露出 pages.json 里那个写死的深色底（#101014）→ 切页闪一下。
-  onLoad() {
-    applyNative(current)
-  },
-  onShow() {
-    applyNative(current)
-  },
   beforeUnmount() {
     if (this.__offTheme) this.__offTheme()
-    if (this.__offPalette) this.__offPalette()
   },
   unmounted() {
     if (this.__offTheme) this.__offTheme()
-    if (this.__offPalette) this.__offPalette()
   },
 }
 
