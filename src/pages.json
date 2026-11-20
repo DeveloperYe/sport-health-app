@@ -29,18 +29,6 @@
 			"style": {
 				"navigationBarTitleText": "离线底图"
 			}
-		},
-		{
-			"path": "pages/register/register",
-			"style": {
-				"navigationBarTitleText": "注册"
-			}
-		},
-		{
-			"path": "pages/glass-demo/glass-demo",
-			"style": {
-				"navigationBarTitleText": "液态玻璃演示"
-			}
 		}
 	],
 	"globalStyle": {
@@ -52,5 +40,31 @@
 		"navigationBarTitleText": "运动健康",
 		"navigationBarBackgroundColor": "#101014",
 		"backgroundColor": "#101014"
+	},
+	"tabBar": {
+		"color": "#5C5E66",
+		"selectedColor": "#2BD45C",
+		"backgroundColor": "#1A1A1F",
+		"borderStyle": "black",
+		"list": [
+			{
+				"pagePath": "pages/health/health",
+				"text": "健康",
+				"iconPath": "static/tabbar/health.png",
+				"selectedIconPath": "static/tabbar/health-active.png"
+			},
+			{
+				"pagePath": "pages/sport/sport",
+				"text": "运动",
+				"iconPath": "static/tabbar/sport.png",
+				"selectedIconPath": "static/tabbar/sport-active.png"
+			},
+			{
+				"pagePath": "pages/profile/profile",
+				"text": "我的",
+				"iconPath": "static/tabbar/mine.png",
+				"selectedIconPath": "static/tabbar/mine-active.png"
+			}
+		]
 	}
 }
