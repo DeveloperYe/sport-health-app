@@ -1,0 +1,113 @@
+/**
+ * 玻璃按钮（Glass Button）—— 半透明 + 立体感 + 按下扫光
+ *
+ * 与 glass.scss 的关系：那个文件负责**容器**（tabBar / 浮层 / 卡片）的玻璃感；
+ * 本文件负责**按钮**的玻璃感。按钮比容器小得多，所以允许更明显的立体感
+ * （内阴影 + 顶部高光 + 底部投影 + 半透明），而不会影响性能。
+ *
+ * 用法：在原有按钮类上**追加** `glass-btn`（实色主按钮）或 `glass-btn-ghost`（描边次按钮）。
+ * 不要删除原有类（布局/字号由它们提供），本文件只加"质感"。
+ *
+ * 三条硬规则：
+ *  1. 半透明：主按钮用 --accent 的 88% 透明（不是 100%），让底下的内容若隐若现
+ *  2. 立体感 = 三层：顶部 1rpx 内高光 + 底部 2rpx 内阴影 + 外部投影
+ *  3. 按下：scale(.97) + 扫光（复用 .glass-press 的 ::after），不再额外加
+ */
+
+/* 主按钮：半透明彩色玻璃 */
+.glass-btn {
+  position: relative;
+  overflow: hidden;
+  /* 半透明：主色 88%，透出底下内容 */
+  background: linear-gradient(180deg, rgba(255,255,255,0.18) 0%, rgba(255,255,255,0) 45%),
+    color-mix(in srgb, var(--accent) 88%, transparent) !important;
+  /* 老 WebView 没有 color-mix 时的降级：直接用带 alpha 的色值 */
+  border: 1rpx solid color-mix(in srgb, var(--accent) 55%, var(--glass-border)) !important;
+  border-radius: 999rpx !important;
+  /* 立体感三层：顶部内高光 / 底部内阴影 / 外部投影 */
+  box-shadow:
+    inset 0 1rpx 0 rgba(255, 255, 255, 0.45),
+    inset 0 -3rpx 0 rgba(0, 0, 0, 0.18),
+    0 8rpx 24rpx color-mix(in srgb, var(--accent) 35%, transparent) !important;
+  color: var(--on-accent) !important;
+  font-weight: 700;
+  transition: transform 0.12s var(--ease), box-shadow 0.18s var(--ease), background 0.18s var(--ease);
+}
+
+/* 不支持 color-mix 的老 WebView：退回 rgba 版本（透明度靠 --accent-rgb 变量） */
+@supports not (background: color-mix(in srgb, red 50%, blue)) {
+  .glass-btn {
+    background: rgba(var(--accent-rgb, 11, 191, 154), 0.88) !important;
+    border-color: rgba(var(--accent-rgb, 11, 191, 154), 0.55) !important;
+    box-shadow:
+      inset 0 1rpx 0 rgba(255, 255, 255, 0.45),
+      inset 0 -3rpx 0 rgba(0, 0, 0, 0.18),
+      0 6rpx 18rpx rgba(var(--accent-rgb, 11, 191, 154), 0.28) !important;
+  }
+}
+
+.glass-btn:active {
+  transform: scale(0.97);
+  box-shadow:
+    inset 0 1rpx 0 rgba(255, 255, 255, 0.25),
+    inset 0 -1rpx 0 rgba(0, 0, 0, 0.1),
+    0 3rpx 10rpx color-mix(in srgb, var(--accent) 22%, transparent) !important;
+}
+
+/* 次按钮：半透明描边玻璃 */
+.glass-btn-ghost {
+  position: relative;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--bg-card) 62%, transparent) !important;
+  border: 1rpx solid var(--line-strong) !important;
+  border-radius: 999rpx;
+  box-shadow:
+    inset 0 1rpx 0 var(--glass-highlight),
+    0 4rpx 14rpx rgba(0, 0, 0, 0.08) !important;
+  color: var(--text-1) !important;
+  font-weight: 600;
+  transition: transform 0.12s var(--ease), box-shadow 0.18s var(--ease), background 0.18s var(--ease);
+}
+
+@supports not (background: color-mix(in srgb, red 50%, blue)) {
+  .glass-btn-ghost {
+    background: var(--bg-card) !important;
+  }
+}
+
+.glass-btn-ghost:active {
+  transform: scale(0.97);
+  background: color-mix(in srgb, var(--bg-card) 78%, transparent) !important;
+}
+
+/* 扫光（与 .glass-press 同一套，但按钮的扫光更窄更快） */
+.glass-btn::after,
+.glass-btn-ghost::after {
+  content: '';
+  position: absolute;
+  top: -50%;
+  bottom: -50%;
+  left: 0;
+  width: 40%;
+  background: linear-gradient(
+    100deg,
+    rgba(255, 255, 255, 0) 0%,
+    rgba(255, 255, 255, 0.35) 50%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  transform: translateX(-160%) skewX(-18deg);
+  pointer-events: none;
+}
+
+.glass-btn:active::after,
+.glass-btn-ghost:active::after {
+  transform: translateX(360%) skewX(-18deg);
+  transition: transform 260ms var(--ease);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .glass-btn::after,
+  .glass-btn-ghost::after {
+    display: none;
+  }
+}
