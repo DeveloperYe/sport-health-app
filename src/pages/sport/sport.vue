@@ -98,18 +98,18 @@
       <!-- 操作按钮 -->
       <view class="actions">
         <!-- 未开始 -->
-        <view v-if="state === 'idle'" class="btn btn-primary" @click="start">开始运动</view>
+        <view v-if="state === 'idle'" class="btn btn-primary glass-btn" @click="start">开始运动</view>
 
         <!-- 进行中 -->
         <template v-else-if="state === 'running'">
-          <view class="btn btn-ghost" @click="pause">暂停</view>
-          <view class="btn btn-primary" @click="finish">结束</view>
+          <view class="btn btn-ghost glass-btn-ghost" @click="pause">暂停</view>
+          <view class="btn btn-primary glass-btn" @click="finish">结束</view>
         </template>
 
         <!-- 已暂停 -->
         <template v-else>
-          <view class="btn btn-ghost" @click="finish">结束</view>
-          <view class="btn btn-primary" @click="resume">继续</view>
+          <view class="btn btn-ghost glass-btn-ghost" @click="finish">结束</view>
+          <view class="btn btn-primary glass-btn" @click="resume">继续</view>
         </template>
       </view>
 
@@ -154,16 +154,16 @@
         <view class="ot-actions">
           <view v-if="otState === 'idle'" class="ot-mini-btn wide" @click="otStart">开始计时</view>
           <template v-else-if="otState === 'running'">
-            <view class="ot-mini-btn ghost" @click="otPause">暂停</view>
+            <view class="ot-mini-btn ghost glass-btn-ghost" @click="otPause">暂停</view>
             <view class="ot-mini-btn" @click="otFinish">结束并记录</view>
             <!-- 放弃：误触开始、或开着计时去忙别的事之后，需要一条「不记账」的出口。
                  没有它的话会话永远停在 running，切类别/running 守卫会一直拦着。 -->
-            <view class="ot-mini-btn ghost" @click="otCancel">放弃</view>
+            <view class="ot-mini-btn ghost glass-btn-ghost" @click="otCancel">放弃</view>
           </template>
           <template v-else>
-            <view class="ot-mini-btn ghost" @click="otResume">继续</view>
+            <view class="ot-mini-btn ghost glass-btn-ghost" @click="otResume">继续</view>
             <view class="ot-mini-btn" @click="otFinish">结束并记录</view>
-            <view class="ot-mini-btn ghost" @click="otCancel">放弃</view>
+            <view class="ot-mini-btn ghost glass-btn-ghost" @click="otCancel">放弃</view>
           </template>
         </view>
 
@@ -260,10 +260,12 @@
         展开更多（还有 {{ historyView.remaining }} 条）
       </view>
     </view>
-  </view>
+
+    <app-tabbar current="sport" />  </view>
 </template>
 
 <script>
+import AppTabbar from '@/components/app-tabbar.vue'
 import { MODES, calcCaloriesBySteps, getTodaySteps, getStepBranches } from '@/utils/health.js'
 import { sessionSteps, branchDelta, baseUsable } from '@/utils/steps-math.js'
 // #ifdef APP-PLUS
@@ -313,6 +315,7 @@ import { formatDistance, formatPace } from '@/utils/geo.js'
 import { getCurrent, getCity } from '@/utils/city-maps.js'
 
 export default {
+  components: { AppTabbar },
   data() {
     return {
       MODES,
@@ -1095,7 +1098,7 @@ export default {
 .page {
   min-height: 100vh;
   /* 底部多留一些，避免最后一张卡被固定 tabBar 压住 */
-  padding: calc(var(--status-bar-height) + 32rpx) 32rpx 160rpx;
+  padding: calc(var(--status-bar-height) + 32rpx) 32rpx 220rpx;
   background-color: $bg-page;
   display: flex;
   flex-direction: column;
@@ -1235,7 +1238,7 @@ export default {
 .btn {
   flex: 1;
   height: 104rpx;
-  border-radius: $btn-radius;
+  border-radius: var(--radius-pill);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1369,7 +1372,7 @@ export default {
   margin-top: 16rpx;
   padding: 18rpx 0;
   text-align: center;
-  border-radius: $btn-radius;
+  border-radius: var(--radius-pill);
   background: var(--accent);
   color: var(--on-accent);
   font-size: 26rpx;
