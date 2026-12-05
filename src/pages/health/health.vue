@@ -10,18 +10,35 @@
     </view>
 
     <!-- ===== 三个同心圆环：步数 / 热量消耗 / 饮水 ===== -->
-    <view class="ring-card">
-      <view class="ring-box">
+    <view class="ring-card" @click="onRingClick">
+      <view
+        class="ring-box"
+        :data-sel="selRing"
+        :data-ring-size="ringSize"
+        @touchstart="onRingTouch"
+        @touchmove="onRingTouch"
+        @touchend="onRingTouchEnd"
+        @touchcancel="onRingTouchEnd"
+      >
         <!-- 用 CSS conic-gradient + mask 画环：不用 canvas。
              uni.createCanvasContext 在 H5 上会静默失败（实测画布像素为 0，环画不出来），
              而 conic-gradient 在 Chromium 内核 WebView 里稳定可用。 -->
-        <view class="ring-layer" v-for="ring in rings" :key="ring.key" :style="ring.style"></view>
+        <!-- 选中环的光晕层：**不能用 mask**（外发光会被 mask 裁掉），
+             所以单独一层用 border 画环带，box-shadow 画外发光 -->
+        <view
+          class="ring-halo"
+          :class="{ on: focusRing === ring.key }"
+          v-for="ring in rings"
+          :key="'h' + ring.key"
+          :style="ring.haloStyle"
+        ></view>
+        <view class="ring-layer" :class="{ active: focusRing === ring.key }" v-for="ring in rings" :key="ring.key" :style="ring.style"></view>
         <!-- 弧两端的圆头：几何由 ringCaps 算，样式只给圆角兜底 -->
-        <view class="ring-cap" v-for="cap in ringCaps" :key="cap.key" :style="cap.style"></view>
+        <view class="ring-cap" :class="{ active: focusRing && cap.key.startsWith(focusRing) }" v-for="cap in ringCaps" :key="cap.key" :style="cap.style"></view>
         <view class="ring-center">
-          <text class="ring-center-num">{{ burned }}</text>
-          <text class="ring-center-unit">kcal</text>
-          <text class="ring-center-label">今日总消耗</text>
+          <text class="ring-center-num">{{ centerValue }}</text>
+          <text class="ring-center-unit">{{ centerUnit }}</text>
+          <text class="ring-center-label">{{ centerLabel }}</text>
         </view>
       </view>
 
@@ -54,10 +71,10 @@
       </view>
     </view>
 
-    <!-- ===== 板块一：健康减脂 ===== -->
-    <view class="card">
+    <!-- ===== 板块一：体重管理 ===== -->
+    <view class="card weight-card">
       <view class="card-head">
-        <text class="card-title">健康减脂</text>
+        <text class="card-title">体重</text>
         <text class="card-tag" v-if="gap7 !== null">近 7 天日均 {{ gap7 > 0 ? '+' : '' }}{{ gap7 }} kcal</text>
       </view>
 
@@ -91,7 +108,16 @@
           placeholder="今天的体重（kg）"
           placeholder-class="wi-ph"
         />
-        <view class="wi-btn" @click="saveWeight">记下</view>
+        <view class="wi-btn glass-btn" @click="saveWeight">记下</view>
+      </view>
+
+    </view>
+
+    <!-- ===== 板块：趋势（30 天折线 + 最近一次 / 预测 / 历史） ===== -->
+    <view class="card trend-card">
+      <view class="card-head">
+        <text class="card-title">趋势</text>
+        <text class="card-tag" v-if="weightMeta.last">{{ weightMeta.last }} kg</text>
       </view>
 
       <!-- 体重趋势（近 30 天）：纯 CSS 折线，避免 canvas 在 WebView 上的坑 -->
@@ -154,25 +180,24 @@
         </view>
       </view>
 
-      <!-- 近 7 天缺口：向下为缺口（绿），向上为盈余（橙） -->
-      <view class="weekg" v-if="weekBars.length">
-        <view class="weekg-head">
-          <text class="weekg-title">近 7 天缺口</text>
-          <text class="weekg-tag">{{ weekCutDays }} 天有缺口</text>
-        </view>
-        <view class="weekg-bars">
-          <view class="weekg-col" v-for="b in weekBars" :key="b.date">
-            <view class="weekg-bar" :class="b.neg ? 'neg' : 'pos'" :style="{ height: b.h + 'rpx' }"></view>
-            <text class="weekg-day">{{ b.label }}</text>
-          </view>
+    </view>
+
+    <!-- ===== 板块：近 7 天缺口 ===== -->
+    <view class="card weekg-card" v-if="weekBars.length">
+      <view class="card-head">
+        <text class="card-title">近 7 天缺口</text>
+        <text class="card-tag">{{ weekCutDays }} 天有缺口</text>
+      </view>
+      <view class="weekg-bars">
+        <view class="weekg-col" v-for="b in weekBars" :key="b.date">
+          <view class="weekg-bar" :class="b.neg ? 'neg' : 'pos'" :style="{ height: b.h + 'rpx' }"></view>
+          <text class="weekg-day">{{ b.label }}</text>
         </view>
       </view>
-
       <text class="card-hint">缺口 = 摄入 −（基础消耗 + 运动消耗）。</text>
-
       <view class="card-actions">
-        <view class="mini-btn primary" @click="goDiet">记录饮食</view>
-        <view class="mini-btn ghost" @click="goProfile">完善身体信息</view>
+        <view class="mini-btn primary glass-btn" @click="goDiet">记录饮食</view>
+        <view class="mini-btn ghost glass-btn-ghost" @click="goProfile">完善身体信息</view>
       </view>
     </view>
 
@@ -235,7 +260,7 @@
       </view>
 
       <view class="wt-actions">
-        <view class="wt-btn" :class="{ cooling: cooling }" @click="drinkWater">
+        <view class="wt-btn glass-btn" :class="{ cooling: cooling }" @click="drinkWater">
           <text class="wt-btn-main">{{ cooling ? cdText : '喝水' }}</text>
           <text class="wt-btn-sub">{{ cooling ? '冷却中' : '+' + plan.cupMl + ' ml' }}</text>
         </view>
@@ -250,7 +275,7 @@
 
     <!-- 喝水设置浮层 -->
     <view class="mask" v-if="showWaterSet" @click="closeWaterSet">
-      <view class="wt-sheet" @click.stop>
+      <view class="wt-sheet glass glass--strong" @click.stop>
         <text class="wt-sheet-title">喝水设置</text>
 
         <text class="wt-label">杯子容量</text>
@@ -293,25 +318,29 @@
           <text class="wt-calc-line sub" v-if="preview.capped">已按单日 4000 ml 封顶（过量饮水有低钠风险）</text>
         </view>
 
-        <view class="wt-sheet-actions">
-          <view class="wt-remind">
-            <view class="wt-remind-row" @click="toggleReminder">
-              <text class="wt-remind-k">喝水提醒</text>
-              <view class="wt-switch" :class="{ on: reminderOn }"><view class="wt-switch-dot"></view></view>
-            </view>
-            <text class="wt-remind-hint">{{ reminderHint }}</text>
+        <!-- 喝水提醒：独立一段，放在底部按钮行之上。
+             之前它被写进 .wt-sheet-actions（一个 flex 行），结果和 取消/保存 挤在同一行重叠。 -->
+        <view class="wt-remind">
+          <view class="wt-remind-row" @click="toggleReminder">
+            <text class="wt-remind-k">喝水提醒</text>
+            <view class="wt-switch" :class="{ on: reminderOn }"><view class="wt-switch-dot"></view></view>
           </view>
+          <text class="wt-remind-hint">{{ reminderHint }}</text>
+        </view>
 
-          <view class="mini-btn ghost" @click="closeWaterSet">取消</view>
-          <view class="mini-btn primary" @click="saveWaterSet">保存</view>
+        <view class="wt-sheet-actions">
+          <view class="mini-btn ghost glass-btn-ghost" @click="closeWaterSet">取消</view>
+          <view class="mini-btn primary glass-btn" @click="saveWaterSet">保存</view>
         </view>
       </view>
     </view>
-  </view>
+
+    <app-tabbar current="health" />  </view>
 </template>
 
 <script>
-import { ringGeometryOf, capCenters } from '@/utils/ring-geometry.js'
+import AppTabbar from '@/components/app-tabbar.vue'
+import { ringGeometryOf, capCenters, pickRingByPoint, activeRingGeometry } from '@/utils/ring-geometry.js'
 import PermissionsGate from '@/components/permissions-gate.vue'
 import { getTodayData, getTargets } from '@/utils/storage.js'
 import { getTodaySteps } from '@/utils/health.js'
@@ -342,10 +371,15 @@ import {
 } from '@/utils/water-plan.js'
 
 export default {
-  components: { PermissionsGate },
+  components: { AppTabbar, PermissionsGate },
   data() {
     return {
-      ringSize: 0, // px，量到容器宽度后计算环尺寸
+      ringSize: 0,
+      // 手指正落在哪个环上（null = 没碰 / 落在空隙）—— 中心显示跟随它
+      // activeRing：手指**正在**碰的环（拖动跟随时临时用）
+      // selRing：点击**选中**的环（保持，直到点别处或再点一次）
+      activeRing: null,
+      selRing: null,
       // 端帽直径 = 环带宽度 + 本值（px）。0 = 与环带齐平（390px 屏上 17px）；2 = 更饱满（19px）
       ringCapBoost: 0,
       retry: 0,
@@ -469,15 +503,22 @@ export default {
     rings() {
       const g = ringGeometryOf(this.ringSize)
       if (!g) return []
-      const { size, band, rOuter, rMid, rInner } = g
+      const { size } = g
+      // 选中的环加粗外扩（凸起）；其余保持原样
+      const ag = activeRingGeometry(g, this.focusRing, { grow: 6 })
+      const band = g.band
+      const rOuter = ag.steps.r
+      const rMid = ag.calorie.r
+      const rInner = ag.water.r
 
       // 三环颜色必须走令牌：原来写死的 '#2bd45c/#ffb347/#4aa3ff' 是「暗色主题」的取值，
       // 白天模式下既与图例不同色，作为图形对比度也只有 1.5–2.5:1（WCAG 1.4.11 要求 3:1）。
       // var() 在 conic-gradient 里合法：字符串最终落进元素 inline style，由浏览器在元素作用域解析。
       const defs = [
-        { key: 'steps', r: rOuter, color: 'var(--accent-text)', color2: 'var(--accent-ring-2)', p: this.pct(this.steps, this.stepGoal) },
-        { key: 'calorie', r: rMid, color: 'var(--warm-graphic)', color2: 'var(--warm-ring-2)', p: this.pct(this.exercise, this.calorieGoal) },
-        { key: 'water', r: rInner, color: 'var(--cool-graphic)', color2: 'var(--cool-ring-2)', p: this.pct(this.water, this.waterGoal) },
+        // color = 鲜亮填充色（清新）；color2 = 同色相的深边界色（承担 WCAG 图形 3:1）
+        { key: 'steps', r: rOuter, band: ag.steps.band, color: 'var(--accent-graphic)', color2: 'var(--accent-graphic-edge)', track: 'var(--accent-track)', trackEmpty: 'var(--accent-track-empty)', p: this.pct(this.steps, this.stepGoal) },
+        { key: 'calorie', r: rMid, band: ag.calorie.band, color: 'var(--warm-graphic)', color2: 'var(--warm-graphic-edge)', track: 'var(--warm-track)', trackEmpty: 'var(--warm-track-empty)', p: this.pct(this.exercise, this.calorieGoal) },
+        { key: 'water', r: rInner, band: ag.water.band, color: 'var(--cool-graphic)', color2: 'var(--cool-graphic-edge)', track: 'var(--cool-track)', trackEmpty: 'var(--cool-track-empty)', p: this.pct(this.water, this.waterGoal) },
       ]
 
       return defs.map((d) => {
@@ -485,9 +526,27 @@ export default {
         const offset = Math.round((size - diameter) / 2)
         const ratio = Math.min(1, Math.max(0, d.p / 100))
         const deg = ratio * 360
-        const maskFor = `radial-gradient(farthest-side, transparent calc(100% - ${band}px), #000 calc(100% - ${band}px))`
+        // 令牌缺失时退回灰轨道（读不到 var() 时整条 background 会失效，环直接消失）
+        // 0% 没有弧 → 用更深的空态轨道，让空环也看得出是哪一项；有弧时用浅轨道保对比度
+        const track = ratio <= 0 ? d.trackEmpty || 'var(--bg-card-3)' : d.track || 'var(--bg-card-3)'
+        const maskFor = `radial-gradient(farthest-side, transparent calc(100% - ${d.band}px), #000 calc(100% - ${d.band}px))`
+        // 光晕层：用 border 画环带（不被 mask 裁），外发光用 box-shadow
+        const haloD = Math.round((d.r + 3) * 2)
+        const haloOff = Math.round((size - haloD) / 2)
         return {
           key: d.key,
+          haloStyle: {
+            position: 'absolute',
+            left: haloOff + 'px',
+            top: haloOff + 'px',
+            width: haloD + 'px',
+            height: haloD + 'px',
+            borderRadius: '50%',
+            borderWidth: (d.band + 4) + 'px',
+            borderStyle: 'solid',
+            borderColor: d.color,
+            boxShadow: `0 0 22rpx ${d.color}, inset 0 0 14rpx ${d.color}`,
+          },
           style: {
             position: 'absolute',
             left: offset + 'px',
@@ -506,7 +565,7 @@ export default {
               background:
                 ratio >= 0.999
                   ? d.color
-                  : `conic-gradient(from 0deg, ${d.color} 0deg, ${d.color2} ${deg}deg, var(--bg-card-3) ${deg}deg 360deg)`,
+                  : `conic-gradient(from 0deg, ${d.color} 0deg, ${d.color2} ${deg}deg, ${track} ${deg}deg 360deg)`,
             WebkitMaskImage: maskFor,
             maskImage: maskFor,
           },
@@ -527,16 +586,19 @@ export default {
     ringCaps() {
       const g = ringGeometryOf(this.ringSize)
       if (!g) return []
-      const { band, rOuter, rMid, rInner, cx } = g
-      const capD = band + this.ringCapBoost
+      const { cx } = g
+      // ⚠️ 必须与 rings() 用同一份"凸起几何"，否则端帽会落在没加粗的环带中线上、
+      // 看起来偏离弧末端（上次漏了这一行，导致 ag 未定义、端帽全部消失）
+      const ag = activeRingGeometry(g, this.focusRing, { grow: 6 })
       const defs = [
-        { key: 'steps', r: rOuter, color: 'var(--accent-text)', color2: 'var(--accent-ring-2)', p: this.pct(this.steps, this.stepGoal) },
-        { key: 'calorie', r: rMid, color: 'var(--warm-graphic)', color2: 'var(--warm-ring-2)', p: this.pct(this.exercise, this.calorieGoal) },
-        { key: 'water', r: rInner, color: 'var(--cool-graphic)', color2: 'var(--cool-ring-2)', p: this.pct(this.water, this.waterGoal) },
+        { key: 'steps', r: ag.steps.r, band: ag.steps.band, color: 'var(--accent-graphic)', color2: 'var(--accent-graphic-edge)', p: this.pct(this.steps, this.stepGoal) },
+        { key: 'calorie', r: ag.calorie.r, band: ag.calorie.band, color: 'var(--warm-graphic)', color2: 'var(--warm-graphic-edge)', p: this.pct(this.exercise, this.calorieGoal) },
+        { key: 'water', r: ag.water.r, band: ag.water.band, color: 'var(--cool-graphic)', color2: 'var(--cool-graphic-edge)', p: this.pct(this.water, this.waterGoal) },
       ]
       const caps = []
       defs.forEach((d) => {
-        const pts = capCenters({ r: d.r, ratio: d.p / 100, key: d.key, band, cx, capD }).map((p) => ({
+        const capD = d.band + this.ringCapBoost
+        const pts = capCenters({ r: d.r, ratio: d.p / 100, key: d.key, band: d.band, cx, capD }).map((p) => ({
           ...p,
           bg: p.key.endsWith('-start') ? d.color : d.color2, // 起点用起点色、终点用终点色（有渐变时接缝才自然）
         }))
@@ -552,6 +614,7 @@ export default {
               marginLeft: -capD / 2 + 'px',
               marginTop: -capD / 2 + 'px',
               background: pt.bg,
+              '--cap-glow': pt.bg,
             },
           })
         })
@@ -628,6 +691,29 @@ export default {
       return d > 0 ? `还需减 ${d} kg` : `还可增 ${Math.abs(d)} kg`
     },
     // 近 7 天缺口柱：高度按本周最大绝对值归一
+    /** 高亮哪个环：手指正碰着的优先，其次是点击选中的 */
+    focusRing() {
+      return this.activeRing || this.selRing
+    },
+    /** 环中心显示：默认今日总消耗；手指落在某环上时显示那一项 */
+    centerValue() {
+      if (this.focusRing === 'steps') return String(this.steps)
+      if (this.focusRing === 'calorie') return String(this.exercise)
+      if (this.focusRing === 'water') return String(this.water)
+      return String(this.burned)
+    },
+    centerUnit() {
+      if (this.focusRing === 'steps') return '步'
+      if (this.focusRing === 'calorie') return 'kcal'
+      if (this.focusRing === 'water') return '杯'
+      return 'kcal'
+    },
+    centerLabel() {
+      if (this.focusRing === 'steps') return '今日步数'
+      if (this.focusRing === 'calorie') return '热量消耗（运动）'
+      if (this.focusRing === 'water') return '今日饮水'
+      return '今日总消耗'
+    },
     /** 体重管理的四项：最近一次 / 趋势 / 预测（录入与折线本页已有，不重复实现） */
     weightMeta() {
       const log = this.weightLog || []
@@ -717,6 +803,8 @@ export default {
         .boundingClientRect((r) => {
           if (r && r.width) {
             this.ringSize = Math.round(r.width)
+      // 环盒在视口中的位置要跟着量一次：点击判定要用它换算坐标
+      this.ensureRingRect()
           } else if (this.retry < 10) {
             this.retry++
             setTimeout(() => this.measure(), 120)
@@ -756,6 +844,73 @@ export default {
       uni.showToast({ title: '已记录', icon: 'success' })
     },
     /** 一次性刷新全部指标 */
+    /**
+     * 手指落在哪个环 → 中心显示那一项。
+     * 用 touches[0] 的 clientX/Y 减去环盒在视口中的位置，得到环盒内坐标；
+     * 再交给 pickRingByPoint 判定（纯函数，可单测）。
+     */
+    /** 量一次环盒在视口中的位置并缓存（点击/触摸判定都要用它换算坐标） */
+    ensureRingRect() {
+      try {
+        uni.createSelectorQuery().in(this).select('.ring-box').boundingClientRect((r) => {
+          if (r) this._ringRect = { left: r.left, top: r.top }
+        }).exec()
+      } catch (err) {
+        /* 量不到就不切换 */
+      }
+    },
+    onRingTouch(e) {
+      if (!this._ringRect) this.ensureRingRect()
+      const t = (e.touches && e.touches[0]) || (e.changedTouches && e.changedTouches[0])
+      if (!t) return
+      // this.$el 在 App 端是 undefined（uni-app 的 App 端不是真实 DOM），
+      // 必须用 uni.createSelectorQuery；且 rect 在 touchstart 时测一次缓存起来，
+      // 不要每次 touchmove 都查（一次查询约 10–30ms，频繁查会掉帧）。
+      if (!this._ringRect) return
+      const x = t.clientX - this._ringRect.left
+      const y = t.clientY - this._ringRect.top
+      this.activeRing = pickRingByPoint(x, y, ringGeometryOf(this.ringSize), { slack: 10 })
+    },
+    onRingTouchEnd() {
+      // 手指离开：临时高亮撤掉，但**点击选中的环保持**（activeRing 回到 selRing）
+      this.activeRing = null
+    },
+    /** 点击：选中/取消选中一个环（桌面鼠标也走这里，App 端触摸由 touch 序列覆盖） */
+    onRingClick(e) {
+      // 每次点击都**现量**环盒位置：缓存的 rect 会陈旧（实测曾差 16px，
+      // 页面布局在权限闸门关闭/内容变化后会移位），用陈旧 rect 判定会点不中。
+      try {
+        uni.createSelectorQuery().in(this).select('.ring-box').boundingClientRect((r) => {
+          if (!r) return
+          this._ringRect = { left: r.left, top: r.top }
+          const hit = this.pickRingFromEvent(e)
+          this.selRing = hit && hit === this.selRing ? null : hit
+        }).exec()
+      } catch (err) {
+        /* ignore */
+      }
+    },
+    /** 从事件里取坐标并判定落在哪个环（touch 与 click 两种事件都兼容） */
+    pickRingFromEvent(e) {
+      if (!this._ringRect) return null
+      const t = (e.changedTouches && e.changedTouches[0]) || (e.touches && e.touches[0])
+      let cx = null
+      let cy = null
+      if (t) {
+        cx = t.clientX
+        cy = t.clientY
+      } else if (typeof e.clientX === 'number') {
+        // 桌面鼠标：H5 的 click 事件就是原生 MouseEvent
+        cx = e.clientX
+        cy = e.clientY
+      } else if (e.detail && typeof e.detail.x === 'number') {
+        // uni 的 tap 事件（App 端）把坐标放在 detail 里
+        cx = e.detail.x
+        cy = e.detail.y
+      }
+      if (cx === null || cy === null) return null
+      return pickRingByPoint(cx - this._ringRect.left, cy - this._ringRect.top, ringGeometryOf(this.ringSize), { slack: 10 })
+    },
     /** 日期 → 今天/昨天/11月19日/2025年12月31日 */
     dateWord(date) {
       const d = String(date || '')
@@ -986,7 +1141,7 @@ export default {
       uni.navigateTo({ url: '/pages/diet/diet' })
     },
     goProfile() {
-      uni.switchTab({ url: '/pages/profile/profile' })
+      uni.reLaunch({ url: '/pages/profile/profile' })
     },
   },
 }
@@ -995,7 +1150,7 @@ export default {
 <style lang="scss" scoped>
 .page {
   min-height: 100vh;
-  padding: calc(var(--status-bar-height) + 24rpx) 24rpx 160rpx;
+  padding: calc(var(--status-bar-height) + 24rpx) 24rpx 220rpx;
   background: $bg-page;
 }
 
@@ -1029,19 +1184,58 @@ export default {
   height: 520rpx;
   margin: 0 auto;
 }
+
+/* 选中环的光晕层：默认透明，选中时淡入（只动 opacity，走合成器） */
+.ring-halo {
+  box-sizing: border-box;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s var(--ease), transform 0.2s var(--ease);
+}
+/* 选中时的光晕：**必须柔边**。硬边半透明带在 0%（没有弧）时会露出一圈清晰的边，
+   实测就是用户看到的"顶部一条细线"。用 blur 把边缘化开 + 降低不透明度。 */
+.ring-halo.on {
+  opacity: 0.34;
+  filter: blur(10rpx);
+}
+
 .ring-layer {
   /* 尺寸/位置/颜色由行内样式算出，这里只做兜底 */
   box-sizing: border-box;
+  /* 环带“浮起”：只能用 inset 阴影。
+     非 inset 的 box-shadow 画在圆盘外侧，而本元素被 radial mask 裁成环带，
+     外侧阴影会被整块裁掉（等于没写）；drop-shadow 也不行——filter 先于 mask 生效，
+     阴影先画出来再被裁掉，只在环带内露一点毛边，不如 inset 可控。
+     inset 阴影画在边界内侧，正好落在 mask 保留的环带上，双主题都看得见。 */
+  box-shadow: var(--ring-lift);
+  transition: filter 0.18s var(--ease);
+}
+/* 手指跟随（选中的环整带提亮）：brightness 只改颜色、不产生新几何，
+   经过 mask 仍按原样裁切，所以安全。 */
+.ring-layer.active {
+  filter: brightness(1.12) saturate(1.08);
 }
 .ring-cap {
   /* 弧两端的圆头：尺寸/位置/颜色全部由行内样式给出（.ring-cap 只是载体），
-     这里只补「定位 + 圆角」，不要再加别的属性，否则会和行内值打架。
+     这里补「定位 + 圆角 + 浮起阴影 + 过渡」，不要再加颜色属性，否则会和行内值打架。
      端帽是独立元素、不在 .ring-layer 的 mask 子树里，所以不会被环形遮罩裁掉。 */
   position: absolute;
   border-radius: 50%;
   pointer-events: none;
+  /* 中性浮起阴影 + 顶部高光；末尾的 var(--cap-glow, transparent) 是「同色光晕」，
+     由 script 在行内设 --cap-glow（没设就是透明 —— 不会出现"拿文字色发光"的错色状态）。 */
+  box-shadow: var(--ring-cap-shadow), 0 0 12rpx var(--cap-glow, transparent);
+  transition: transform 0.18s var(--ease), box-shadow 0.18s var(--ease);
 }
+/* 手指跟随：被点中的环，两端端帽放大 + 同色光晕加强 = 进度末端的"亮点" */
+.ring-cap.active {
+  transform: scale(1.28);
+  box-shadow: var(--ring-cap-shadow), 0 0 20rpx var(--cap-glow, transparent),
+    0 0 6rpx var(--cap-glow, transparent);
+}
+/* 中心文字块是 270px 宽的横带，会盖住 3 点/9 点方向的环；它只显示文字，不该拦截触摸 */
 .ring-center {
+  pointer-events: none;
   position: absolute;
   left: 0;
   right: 0;
@@ -1052,21 +1246,24 @@ export default {
   align-items: center;
 }
 .ring-center-num {
-  font-size: 52rpx;
-  font-weight: 800;
+  font-size: 64rpx;
+  font-weight: 900;
   color: $text-main;
   line-height: 1;
-  letter-spacing: -1rpx;
+  letter-spacing: -2rpx;
 }
 .ring-center-unit {
-  margin-top: 4rpx;
+  margin-top: 2rpx;
   font-size: 20rpx;
-  color: $text-secondary;
+  letter-spacing: 1rpx;
+  /* 压淡一档：原来和 label 同色系但比 label 还亮，层级是反的 */
+  color: $text-muted;
 }
 .ring-center-label {
-  margin-top: 8rpx;
+  margin-top: 10rpx;
   font-size: 20rpx;
-  color: $text-muted;
+  /* 标签比单位更重要，抬一档；层级变成 大号数字 > 标签 > 单位 */
+  color: $text-secondary;
 }
 
 /* 图例 */
@@ -1126,10 +1323,11 @@ export default {
 .card {
   margin-top: 20rpx;
   padding: 26rpx 24rpx;
-  border-radius: 28rpx;
+  border-radius: var(--radius-card);
   background: $bg-card;
   border: 1rpx solid $border-subtle;
-}
+
+  box-shadow: var(--edge-top), var(--shadow-card);}
 .card-head {
   display: flex;
   justify-content: space-between;
@@ -1160,7 +1358,7 @@ export default {
   flex: 1;
   text-align: center;
   padding: 20rpx 0;
-  border-radius: 16rpx;
+  border-radius: var(--radius-pill);
   font-size: 26rpx;
 }
 .mini-btn.primary {
@@ -1236,12 +1434,13 @@ export default {
   flex: 1;
   height: 72rpx;
   padding: 0 20rpx;
-  border-radius: 14rpx;
+  border-radius: var(--radius-ctl);
   background: $bg-card-light;
   color: $text-main;
   font-size: 26rpx;
   border: 1rpx solid $border-subtle;
-}
+
+  box-shadow: var(--inset-ctl);}
 .wi-ph {
   color: $text-muted;
 }
@@ -1380,7 +1579,8 @@ export default {
   /* 原来用 --accent-grad 渐变：白天左端 2.32:1、右端仅 1.47:1（对轨道 --line #e3e9f0）。
      改单色图形令牌后 4.35:1，暗色 7.14:1；同时也符合「平面、不堆渐变」的取向。 */
   background: var(--accent-text);
-}
+
+  box-shadow: inset 0 0 0 1rpx var(--accent-graphic-edge);}
 
 /* 近 7 天缺口 */
 .weekg {
@@ -1421,9 +1621,13 @@ export default {
    白天对白卡：neg 旧 2.83 → 5.32:1，pos 旧 2.52 → 4.16:1（WCAG 1.4.11 需 3:1）。 */
 .weekg-bar.neg {
   background: var(--accent-text);
+
+  box-shadow: inset 0 0 0 1rpx var(--accent-graphic-edge);
 }
 .weekg-bar.pos {
   background: var(--warm-graphic);
+
+  box-shadow: inset 0 0 0 1rpx var(--warm-graphic-edge);
 }
 .weekg-day {
   margin-top: 8rpx;
@@ -1531,7 +1735,8 @@ export default {
   border-radius: $pill-radius;
   background: $cool;
   transition: width 0.35s ease;
-}
+
+  box-shadow: inset 0 0 0 1rpx var(--accent-graphic-edge);}
 
 .wt-actions {
   display: flex;
@@ -1584,8 +1789,9 @@ export default {
   position: relative;
   width: 100%;
   padding: 32rpx 28rpx calc(32rpx + env(safe-area-inset-bottom));
+  /* 圆角与底色都交给全局 .glass：scoped 的 [data-v-xxx] 特异性更高，
+     这里若再写 background 会把玻璃底静默覆盖掉（模糊还在、玻璃感没了）。 */
   border-radius: 32rpx 32rpx 0 0;
-  background: $bg-card;
   max-height: 84vh;
   overflow-y: auto;
 }
@@ -1616,11 +1822,12 @@ export default {
   margin-top: 14rpx;
   height: 80rpx;
   padding: 0 22rpx;
-  border-radius: $btn-radius;
+  border-radius: var(--radius-ctl);
   background: $bg-card-deep;
   color: $text-main;
   font-size: 26rpx;
-}
+
+  box-shadow: var(--inset-ctl);}
 .wt-times { display: flex; align-items: center; gap: 18rpx; }
 .wt-time {
   padding: 16rpx 30rpx;
@@ -1644,6 +1851,7 @@ export default {
 .wt-calc-line.strong { font-size: 26rpx; font-weight: 700; color: $accent-text; }
 .wt-calc-line.sub { color: $warm-text; }
 .wt-sheet-actions { display: flex; gap: 20rpx; margin-top: 30rpx; }
-.wt-sheet-actions .mini-btn { flex: 1; text-align: center; }
+.wt-sheet-actions .mini-btn { flex: 1; text-align: center; 
+  border-radius: var(--radius-pill);}
 
 </style>
