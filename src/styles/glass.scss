@@ -1,0 +1,153 @@
+/**
+ * 液态玻璃层（Liquid Glass）—— 静态玻璃感 + 按下高光
+ *
+ * 适用范围（重要，别越界）：
+ *   ✅ 悬浮 tabBar（.glass + .glass--strong）、页面内浮层/弹层（.glass--strong）、
+ *      可点按钮/可点卡片（.glass + .glass-press）、普通卡片的玻璃变体（.glass-card）
+ *   ❌ 页面根容器、长列表容器、地图容器 —— 一律不加 .glass。
+ *      原因：backdrop-filter 每个元素都会新开一个合成层并回读背景像素，
+ *      大面积用会明显掉帧（运动页背后就是 MapLibre 的 WebGL 画布，最敏感）。
+ *
+ * 性能铁律（2026-12，按用户"静态玻璃感"的要求定）：
+ *   1. 真模糊（backdrop-filter）只给**小面积**元素：tabBar / 浮层 / 按钮。
+ *   2. 卡片数量多 → 用 .glass-card，只做「半透明 + 高光描边」，**不加模糊**。
+ *   3. 不做跟手位移/指针追踪，全部是静态外观 + :active 一次性高光。合成层数量恒定。
+ *
+ * 文字对比度（实测，合成底色按"叠在页面底色上"算；WCAG 正文需 ≥4.5:1）：
+ *   亮色 tabBar(--glass-bg-strong 0.80 白 @ 页底 #f4f6f8)：合成 rgb(253,253,254)
+ *      未选中 --text-3 5.34:1 ／ 选中 --accent-text 5.24:1 ／ --text-1 17.89:1
+ *   亮色 普通玻璃(0.58 白)：--text-3 5.25:1 ／ --accent-text 5.15:1
+ *   暗色 tabBar(0.80 of rgb(22,27,33) @ 页底 #0b0d10)：合成 rgb(20,24,30)
+ *      未选中 --text-3 5.86:1 ／ 选中 --accent 9.05:1
+ *   暗色 普通玻璃(0.52)：--text-3 5.76:1 ／ --accent 8.88:1
+ *   降级底色(--glass-bg-solid)：亮 5.40:1 / 暗 5.86:1
+ *   ⚠️ 唯一风险场景：亮色玻璃叠在**深色内容**上。实测 0.80 alpha 叠纯 #1a1a1a →
+ *      合成 rgb(209,209,209)，--text-3 只有 3.56:1（不合格）；要到 0.93 alpha 才回到 4.72:1。
+ *      所以：玻璃条不要压在深色图/地图瓦片上。若某页确实压着（待真机确认），
+ *      改用 --glass-bg-solid-strong 或给该页加一层 scrim。
+ */
+
+/* ============ 玻璃实体 ============ */
+
+.glass {
+  position: relative;
+  overflow: hidden; /* 把顶部镜面与按下扫光裁进圆角 */
+  border: 1rpx solid var(--glass-border);
+  border-radius: var(--glass-radius);
+  /* 两层：① 顶部镜面渐变（用同色 alpha=0 收尾，别写 transparent，
+     transparent 是 rgba(0,0,0,0)，插值中段会发灰发脏）② 玻璃底色 */
+  background: linear-gradient(180deg, var(--glass-sheen) 0%, var(--glass-sheen-end) 42%),
+    var(--glass-bg);
+  /* 顶部内侧 1rpx 冷高光 + 浮起阴影，两层叠出厚度 */
+  box-shadow: inset 0 1rpx 0 var(--glass-highlight), var(--glass-shadow);
+}
+
+/* 更实的一档：浮层、tabBar 这类"上面还要放大量文字"的容器。
+   必须在 .glass 之后（同特异性、靠源码顺序覆盖 background）。 */
+.glass--strong {
+  background: linear-gradient(180deg, var(--glass-sheen) 0%, var(--glass-sheen-end) 42%),
+    var(--glass-bg-strong);
+}
+
+/* 卡片变体：只做「半透明 + 高光描边」，**不做模糊**（卡片数量多，逐个模糊会掉帧） */
+.glass-card {
+  position: relative;
+  overflow: hidden;
+  border: 1rpx solid var(--glass-border);
+  border-radius: var(--glass-radius);
+  background: linear-gradient(180deg, var(--glass-sheen) 0%, var(--glass-sheen-end) 46%),
+    var(--glass-bg);
+  box-shadow: inset 0 1rpx 0 var(--glass-highlight), var(--glass-shadow);
+}
+
+/* 真模糊：只有支持的引擎才加。blur 半径用 rpx 令牌 —— 已实测该工程把 rpx 在自定义属性里
+   正确编译成 rem（见产物里的 --shadow-card: 0 0.1875rem …），所以 blur(var(--glass-blur)) 合法。 */
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  .glass {
+    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+    backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  }
+}
+
+/* 降级：老 Android WebView（Chromium < 76）拿不到 backdrop-filter。
+   这里把两个"半透明"令牌就地换成更实的降级色——**规则本身不用重写**，
+   下面的 background 仍然读 var(--glass-bg)/var(--glass-bg-strong)，自然变实。
+   目的：宁可少一点"透"，也不能糊成一片或整块透明看不见字。 */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass {
+    --glass-bg: var(--glass-bg-solid);
+    --glass-bg-strong: var(--glass-bg-solid-strong);
+  }
+}
+
+/* ============ 按下高光（只给可点元素） ============ */
+
+/* 手感与项目既有的 flat-press 保持一致：scale(0.97)。
+   注意：这条会给元素本身加 transform，所以别用在"已经靠 transform 定位/居中"的元素上。 */
+.glass-press {
+  position: relative;
+  overflow: hidden;
+  transition: transform 0.12s var(--ease);
+}
+
+.glass-press:active {
+  transform: scale(0.97);
+}
+
+/* 一次性扫光：斜向浅色渐变从左侧扫到右侧。
+   用同一 RGB 的 alpha=0 收两端（不要 transparent，插值中段会发灰）。 */
+.glass-press::after {
+  content: '';
+  position: absolute;
+  top: -50%;
+  bottom: -50%;
+  left: 0;
+  width: 45%;
+  background: linear-gradient(
+    100deg,
+    var(--glass-sweep-end) 0%,
+    var(--glass-sweep) 50%,
+    var(--glass-sweep-end) 100%
+  );
+  transform: translateX(-140%) skewX(-16deg);
+  pointer-events: none;
+  transition: none; /* 松手时不反向扫回，直接归位（两端都在可视区外，看不到跳变） */
+}
+
+.glass-press:active::after {
+  transform: translateX(320%) skewX(-16deg);
+  transition: transform 240ms var(--ease); /* 只动画 transform → 走合成器 */
+}
+
+/* 尊重系统"减弱动态效果"：直接不画扫光，按下仍有 scale 反馈 */
+@media (prefers-reduced-motion: reduce) {
+  .glass-press::after {
+    display: none;
+  }
+}
+
+/* ============ 悬浮 tabBar：与组件的整合约定 ============
+ * 这里**不再**定义 .app-tabbar / .tab-item 等规则。
+ * 原因（踩过）：tabBar 是组件内部结构，src/components/app-tabbar.vue 的 <style scoped>
+ * 会给选择器挂上 [data-v-xxx] 属性 → 特异性 (0,2,0)，永远高于这里的全局 (0,1,0)。
+ * 两边都写 background 时 scoped 必胜，全局的玻璃底会被**静默覆盖**（不报错、只是没玻璃感）。
+ * 所以职责切成两半：
+ *   全局（本文件）：只管 .glass / .glass--strong / .glass-card / .glass-press 与 --glass-* 令牌
+ *   组件（app-tabbar.vue）：只管几何（定位/尺寸/圆角/层级）与图标、文字、路由
+ *
+ * 组件侧必须遵守的四条（否则玻璃不生效）：
+ *   1. 根元素同时挂 glass glass--strong —— 只挂 glass 是弱档（白 0.58 / 暗 0.52），
+ *      tabBar 上文字多，用 --glass-bg-strong 才有实测 5.24:1（对比度表见本文件头部）。
+ *   2. scoped 里**不要**再声明 background / box-shadow —— 由 .glass 提供；
+ *      需要胶囊圆角就写 --glass-radius: 999rpx（令牌），而不是 border-radius。
+ *   3. 安全区用 bottom 偏移，不要用 padding：
+ *      bottom: calc(env(safe-area-inset-bottom, 0px) + 16rpx)。
+ *      112rpx 定高的元素加 padding-bottom 会把内容区压扁（图标+文字挤在一起），
+ *      而且模板内联 :style 的 padding 优先级最高，之后任何 CSS 都改不回来。
+ *   4. 层级用 var(--z-tabbar)（=998，与 --z-sheet:999 自洽），别写 997 之类的字面量。
+ */
+
+/* （此段刻意没有 tabBar 规则：几何全部由 app-tabbar.vue 的 scoped 样式承担，
+   本文件只提供 .glass 家族与令牌。若要在这里补规则，先确认组件侧没有同名声明，
+   否则会被 scoped 的 [data-v-xxx] 特异性吃掉。） */
+
