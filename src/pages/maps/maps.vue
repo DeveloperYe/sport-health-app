@@ -303,7 +303,7 @@ export default {
     goBack() {
       const pages = getCurrentPages ? getCurrentPages() : []
       if (pages.length > 1) uni.navigateBack()
-      else uni.switchTab({ url: '/pages/health/health' })
+      else uni.reLaunch({ url: '/pages/health/health' })
     },
     fmtSize(n) {
       return formatBytes(n)
@@ -620,7 +620,7 @@ export default {
       this.kickMeasure(true)
     },
     goSport() {
-      uni.switchTab({ url: '/pages/sport/sport' })
+      uni.reLaunch({ url: '/pages/sport/sport' })
     },
   },
 }
@@ -636,10 +636,11 @@ export default {
 .card {
   margin: 20rpx 24rpx 0;
   padding: $card-pad;
-  border-radius: $card-radius;
+  border-radius: var(--radius-card);
   background: $bg-card;
   border: 1rpx solid $border-subtle;
-}
+
+  box-shadow: var(--edge-top), var(--shadow-card);}
 
 .card-title {
   font-size: $card-title-font;
