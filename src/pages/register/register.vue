@@ -254,7 +254,7 @@ export default {
     goBack() {
       const pages = typeof getCurrentPages === 'function' ? getCurrentPages() : []
       if (pages.length > 1) uni.navigateBack()
-      else uni.switchTab({ url: '/pages/profile/profile' })
+      else uni.reLaunch({ url: '/pages/profile/profile' })
     },
 
     // ---------- 模式切换 ----------
@@ -580,10 +580,11 @@ export default {
 .card {
   margin: 20rpx 24rpx 0;
   padding: $card-pad;
-  border-radius: $card-radius;
+  border-radius: var(--radius-card);
   background: $bg-card;
   border: 1rpx solid $border-subtle;
-}
+
+  box-shadow: var(--edge-top), var(--shadow-card);}
 
 /* 当前身份 chip */
 .idbar {
