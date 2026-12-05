@@ -134,7 +134,7 @@
         <view class="data-btn" :class="{ busy: exporting }" @click="doExportFile">
           {{ exporting ? '导出中…' : '导出文件' }}
         </view>
-        <view class="data-btn ghost" :class="{ busy: importing }" @click="askImport">
+        <view class="data-btn ghost glass-btn-ghost" :class="{ busy: importing }" @click="askImport">
           {{ importing ? '导入中…' : '从文件导入' }}
         </view>
       </view>
@@ -187,10 +187,12 @@
       </view>
       <text class="hint">选「跟随系统」时，会随手机的深色模式自动切换。</text>
     </view>
-  </view>
+
+    <app-tabbar current="profile" />  </view>
 </template>
 
 <script>
+import AppTabbar from '@/components/app-tabbar.vue'
 import {
   getBody, saveBody, getGoals, saveGoals, hasBodyData, getStoredBody,
 } from '@/utils/body-store.js'
@@ -208,6 +210,7 @@ function shortActivityLabel(label) {
 }
 
 export default {
+  components: { AppTabbar },
   data() {
     return {
       themeOptions: THEME_OPTIONS,
@@ -482,16 +485,17 @@ export default {
 .page {
   min-height: 100vh;
   padding-top: calc(var(--status-bar-height) + 16rpx);
-  padding-bottom: 160rpx; // 让出底部 tabBar 的高度，避免最后一张卡被压住
+  padding-bottom: 220rpx; // 让出底部 tabBar 的高度，避免最后一张卡被压住
   background: $bg-page;
 }
 .card {
   margin: 20rpx 24rpx 0;
   padding: $card-pad;
-  border-radius: $card-radius;
+  border-radius: var(--radius-card);
   background: $bg-card;
   border: 1rpx solid $border-subtle;
-}
+
+  box-shadow: var(--edge-top), var(--shadow-card);}
 .card-head {
   display: flex;
   justify-content: space-between;
@@ -524,7 +528,9 @@ export default {
   font-size: 28rpx;
   color: $text-main;
   text-align: right;
-}
+
+  border-radius: var(--radius-ctl);
+  box-shadow: var(--inset-ctl);}
 .ph {
   color: $text-muted;
 }
@@ -710,7 +716,7 @@ export default {
   color: var(--on-accent);
   background: var(--accent);
   padding: 12rpx 26rpx;
-  border-radius: 999rpx;
+  border-radius: var(--radius-pill);
   transition: transform 0.12s var(--ease), opacity 0.18s var(--ease);
 }
 .acard-btn:active {
@@ -740,9 +746,10 @@ export default {
   color: var(--on-accent);
   background: var(--accent);
   padding: 10rpx 24rpx;
-  border-radius: 999rpx;
+  border-radius: var(--radius-ctl);
   transition: transform 0.12s var(--ease), opacity 0.18s var(--ease);
-}
+
+  box-shadow: var(--inset-ctl);}
 .body-sum-edit:active {
   transform: scale(0.96);
   opacity: 0.9;
@@ -766,7 +773,7 @@ export default {
   flex: 1;
   text-align: center;
   padding: 20rpx 0;
-  border-radius: $btn-radius;
+  border-radius: var(--radius-pill);
   background: var(--accent);
   color: var(--on-accent);
   font-size: $btn-font;
