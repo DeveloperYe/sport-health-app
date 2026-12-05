@@ -208,8 +208,8 @@
           <text class="amount-unit">g</text>
         </view>
         <view class="sheet-actions">
-          <view class="btn-mini ghost" @click="closeAdd">取消</view>
-          <view class="btn-mini primary" @click="confirmAdd">加到{{ mealLabel }}</view>
+          <view class="btn-mini ghost glass-btn-ghost" @click="closeAdd">取消</view>
+          <view class="btn-mini primary glass-btn" @click="confirmAdd">加到{{ mealLabel }}</view>
         </view>
       </view>
     </view>
@@ -378,7 +378,7 @@ export default {
     goBack() {
       const pages = getCurrentPages ? getCurrentPages() : []
       if (pages.length > 1) uni.navigateBack()
-      else uni.switchTab({ url: '/pages/health/health' })
+      else uni.reLaunch({ url: '/pages/health/health' })
     },
     reload() {
       this.summary = dayCalories(this.date)
@@ -762,10 +762,11 @@ export default {
 .card {
   margin: 20rpx 24rpx 0;
   padding: $card-pad;
-  border-radius: $card-radius;
+  border-radius: var(--radius-card);
   background: $bg-card;
   border: 1rpx solid $border-subtle;
-}
+
+  box-shadow: var(--edge-top), var(--shadow-card);}
 .card-head {
   display: flex;
   justify-content: space-between;
@@ -956,7 +957,7 @@ export default {
   margin-top: 18rpx;
   text-align: center;
   padding: 20rpx 0;
-  border-radius: 14rpx;
+  border-radius: var(--radius-pill);
   font-size: 28rpx;
 }
 .btn-mini.primary {
