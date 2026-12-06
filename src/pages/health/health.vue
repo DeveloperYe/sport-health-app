@@ -542,7 +542,7 @@ export default {
             width: haloD + 'px',
             height: haloD + 'px',
             borderRadius: '50%',
-            borderWidth: (d.band + 4) + 'px',
+            borderWidth: d.band + 'px',
             borderStyle: 'solid',
             borderColor: d.color,
             boxShadow: `0 0 22rpx ${d.color}, inset 0 0 14rpx ${d.color}`,
@@ -598,7 +598,7 @@ export default {
       const caps = []
       defs.forEach((d) => {
         const capD = d.band + this.ringCapBoost
-        const pts = capCenters({ r: d.r, ratio: d.p / 100, key: d.key, band: d.band, cx, capD }).map((p) => ({
+        const pts = capCenters({ r: d.r, ratio: d.p / 100, key: d.key, band: d.band, cx, capD, minStartRatio: 0.06 }).map((p) => ({
           ...p,
           bg: p.key.endsWith('-start') ? d.color : d.color2, // 起点用起点色、终点用终点色（有渐变时接缝才自然）
         }))
@@ -1195,8 +1195,9 @@ export default {
 /* 选中时的光晕：**必须柔边**。硬边半透明带在 0%（没有弧）时会露出一圈清晰的边，
    实测就是用户看到的"顶部一条细线"。用 blur 把边缘化开 + 降低不透明度。 */
 .ring-halo.on {
-  opacity: 0.34;
-  filter: blur(10rpx);
+  /* 淡 + 小模糊：太浓会把整圈糊成实心盘，看不出是"环" */
+  opacity: 0.22;
+  filter: blur(6rpx);
 }
 
 .ring-layer {
@@ -1224,14 +1225,16 @@ export default {
   pointer-events: none;
   /* 中性浮起阴影 + 顶部高光；末尾的 var(--cap-glow, transparent) 是「同色光晕」，
      由 script 在行内设 --cap-glow（没设就是透明 —— 不会出现"拿文字色发光"的错色状态）。 */
-  box-shadow: var(--ring-cap-shadow), 0 0 12rpx var(--cap-glow, transparent);
+  /* 不要同色光晕：真机看着"端点偏大"其实是光晕把端帽糊大了一圈，
+     端帽直径必须看起来就等于环带宽。保留中性浮起阴影即可。 */
+  box-shadow: var(--ring-cap-shadow);
   transition: transform 0.18s var(--ease), box-shadow 0.18s var(--ease);
 }
-/* 手指跟随：被点中的环，两端端帽放大 + 同色光晕加强 = 进度末端的"亮点" */
+/* 手指跟随：被点中的环，两端端帽光晕加强 = 进度末端的"亮点"。
+   ⚠️ 不要放大端帽（曾用 scale(1.28)，真机看着"端点偏大"、像贴了个圆点）：
+   端帽直径必须始终等于环带宽度，选中感由环带凸起 + 光晕表达。 */
 .ring-cap.active {
-  transform: scale(1.28);
-  box-shadow: var(--ring-cap-shadow), 0 0 20rpx var(--cap-glow, transparent),
-    0 0 6rpx var(--cap-glow, transparent);
+  box-shadow: var(--ring-cap-shadow);
 }
 /* 中心文字块是 270px 宽的横带，会盖住 3 点/9 点方向的环；它只显示文字，不该拦截触摸 */
 .ring-center {
@@ -1660,11 +1663,13 @@ export default {
 /* flat-press:2026-11-06 */
 .mini-btn:active,
 .wi-btn:active,
-.ring-card:active,
 .section-more:active {
   transform: scale(0.97);
   opacity: 0.9;
 }
+/* ⚠️ .ring-card **不能**放进上面的按下缩放分组：点击监听挂在整张卡上，
+   一按环就整张卡缩到 97%（真机实测，用户反馈"按下之后整个卡片收缩"）。
+   环的按压反馈由它自己的凸起 + 光晕承担。 */
 
 /* ===== 喝水打卡（科学饮水）===== */
 /* 喝水提醒开关（写清能力边界：App 后台有效、进程被杀后不响） */
