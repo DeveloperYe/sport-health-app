@@ -56,3 +56,16 @@ test('凸起后的环，端帽仍落在它自己的中线上（不会跑到别�
   const d = Math.hypot(caps[1].x - geo.cx, caps[1].y - geo.cx)
   assert.ok(Math.abs(d - R) < 1e-9, `端帽半径 ${d} 应等于凸起后的中线 ${R}`)
 })
+
+test('进度 < minStartRatio 时只画终点端帽（避免两个端帽叠成偏大的圆点）', () => {
+  const geo = ringGeometryOf(270)
+  const caps = capCenters({ r: geo.rOuter, ratio: 0.01, key: 'steps', band: geo.band, cx: geo.cx, capD: geo.band, minStartRatio: 0.06 })
+  assert.equal(caps.length, 1)
+  assert.equal(caps[0].key, 'steps-end')
+})
+
+test('进度 ≥ minStartRatio 时两端都画（默认 0 = 保持原行为）', () => {
+  const geo = ringGeometryOf(270)
+  assert.equal(capCenters({ r: geo.rOuter, ratio: 0.01, key: 'steps', band: geo.band, cx: geo.cx, capD: geo.band }).length, 2)
+  assert.equal(capCenters({ r: geo.rOuter, ratio: 0.2, key: 'steps', band: geo.band, cx: geo.cx, capD: geo.band, minStartRatio: 0.06 }).length, 2)
+})
