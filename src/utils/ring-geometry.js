@@ -42,15 +42,17 @@ export function ringGeometryOf(size) {
  * @param {{r:number,ratio:number,key:string,band:number,cx:number,capD:number}} p
  * @returns {Array<{key:string,x:number,y:number}>}
  */
-export function capCenters({ r, ratio, key, band, cx, capD }) {
+export function capCenters({ r, ratio, key, band, cx, capD, minStartRatio }) {
   const k = Math.min(1, Math.max(0, Number(ratio) || 0))
   if (k <= 0 || k >= 0.999) return []
   const R = r - band / 2
   const th = ((-90 + k * 360) * Math.PI) / 180
-  return [
-    { key: key + '-start', x: cx, y: cx - R },
-    { key: key + '-end', x: cx + R * Math.cos(th), y: cx + R * Math.sin(th) },
-  ]
+  const end = { key: key + '-end', x: cx + R * Math.cos(th), y: cx + R * Math.sin(th) }
+  // 进度很小时起点与终点端帽几乎重合，两个叠起来像个偏大的圆点（真机看着"端点偏大"），
+  // 这时只画终点端帽。
+  const minStart = Number(minStartRatio) >= 0 ? Number(minStartRatio) : 0
+  if (k < minStart) return [end]
+  return [{ key: key + '-start', x: cx, y: cx - R }, end]
 }
 
 /**
