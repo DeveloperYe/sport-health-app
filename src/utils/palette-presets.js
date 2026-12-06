@@ -228,6 +228,10 @@ export function withDataColors(p) {
     }
     // 文字版再压一档，保证 4.5:1
     const textOf = (hex) => fitContrast(hexToHsl(hex).h, hexToHsl(hex).s, hexToHsl(hex).l, bg, 4.6)
+    // 柔和底色（选中光斑 / 选中胶囊底）：必须从主色派生，
+    // 否则换配色后会出现"蓝图标 + 绿光斑"这种错色（实测踩到）。
+    v['--accent-soft'] = rgba(v['--accent'], dark ? 0.12 : 0.1)
+    v['--accent-soft-2'] = rgba(v['--accent'], dark ? 0.24 : 0.2)
     v['--accent-graphic'] = steps
     v['--warm-graphic'] = calorie
     v['--cool-graphic'] = water

@@ -21,7 +21,11 @@
       @click="go(it)"
     >
       <view class="tab-glow" v-if="current === it.key"></view>
-      <image class="tab-ico" :src="current === it.key ? it.iconOn : it.icon" mode="aspectFit" />
+      <!-- 图标用 CSS mask 上色：形状取自原 PNG（单色+透明通道），颜色跟随 currentColor，
+           所以换配色时图标自动跟着变，不再是"蓝界面里一颗绿心"。
+           不支持 mask 的老 WebView 走下面的 <image> 兜底。 -->
+      <view class="tab-ico" :style="icoStyle(it.icon)"></view>
+      <image class="tab-ico-png" :src="current === it.key ? it.iconOn : it.icon" mode="aspectFit" />
       <text class="tab-txt">{{ it.text }}</text>
     </view>
   </view>
@@ -35,10 +39,14 @@
  * 当前页由**页面自己声明**而不是从路由反推 —— 从路由反推在 reLaunch 过程中会有一帧读到旧路径，
  * 表现为"点了没反应"或"两个都亮"。
  */
+import iconHealth from '@/static/tabbar/health.png'
+import iconSport from '@/static/tabbar/sport.png'
+import iconMine from '@/static/tabbar/mine.png'
+
 const TABS = [
-  { key: 'health', text: '健康', url: '/pages/health/health', icon: '/static/tabbar/health.png', iconOn: '/static/tabbar/health-active.png' },
-  { key: 'sport', text: '运动', url: '/pages/sport/sport', icon: '/static/tabbar/sport.png', iconOn: '/static/tabbar/sport-active.png' },
-  { key: 'profile', text: '我的', url: '/pages/profile/profile', icon: '/static/tabbar/mine.png', iconOn: '/static/tabbar/mine-active.png' },
+  { key: 'health', text: '健康', url: '/pages/health/health', icon: iconHealth, iconOn: '/static/tabbar/health-active.png' },
+  { key: 'sport', text: '运动', url: '/pages/sport/sport', icon: iconSport, iconOn: '/static/tabbar/sport-active.png' },
+  { key: 'profile', text: '我的', url: '/pages/profile/profile', icon: iconMine, iconOn: '/static/tabbar/mine-active.png' },
 ]
 
 export default {
@@ -51,6 +59,11 @@ export default {
     return { items: TABS }
   },
   methods: {
+    /** 图标 mask 样式：把 PNG 当遮罩，颜色交给 CSS 的 currentColor */
+    icoStyle(src) {
+      const u = `url("${src}")`
+      return { '-webkit-mask-image': u, 'mask-image': u }
+    },
     go(it) {
       if (!it || it.key === this.current) return
       uni.reLaunch({ url: it.url })
@@ -94,9 +107,37 @@ export default {
   gap: 4rpx;
 }
 
+/* 图标：形状来自 mask，颜色来自 currentColor（未选中 --text-3 / 选中 --accent） */
+.tab-item {
+  color: var(--text-3);
+}
+.tab-item.on {
+  color: var(--accent);
+}
 .tab-ico {
   width: 40rpx;
   height: 40rpx;
+  background-color: currentColor;
+  -webkit-mask-size: contain;
+  mask-size: contain;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-position: center;
+  mask-position: center;
+}
+/* 兜底：不支持 mask 的老 WebView 用原 PNG（颜色固定，但不会看不见图标） */
+.tab-ico-png {
+  display: none;
+  width: 40rpx;
+  height: 40rpx;
+}
+@supports not ((-webkit-mask-image: none) or (mask-image: none)) {
+  .tab-ico {
+    display: none;
+  }
+  .tab-ico-png {
+    display: block;
+  }
 }
 
 .tab-txt {
