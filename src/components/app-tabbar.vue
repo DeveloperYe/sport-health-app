@@ -62,19 +62,25 @@ export default {
 <style lang="scss" scoped>
 .app-tabbar {
   position: fixed;
-  left: 24rpx;
-  right: 24rpx;
+  /* 收窄成居中的椭圆胶囊：左右各留 88rpx，不再是通栏长条 */
+  left: 88rpx;
+  right: 88rpx;
   /* 安全区用 bottom 偏移而不是 padding：
      112rpx 是定高，加 padding-bottom 会把图标+文字挤扁；
      而且模板内联 :style 的优先级最高，之后再想用 CSS 改就改不回来。 */
-  bottom: calc(env(safe-area-inset-bottom, 0px) + 16rpx);
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 24rpx);
   z-index: var(--z-tabbar);
   height: 112rpx;
+  /* 胶囊浮起感：比卡片更重的投影 */
+  --glass-shadow: 0 8rpx 28rpx rgba(0, 0, 0, 0.22);
   display: flex;
   align-items: center;
   /* 圆角也走令牌：不必依赖 .glass 与本文件的源码先后顺序 */
   --glass-radius: 999rpx;
   border-radius: 999rpx;
+  /* 太透明会让页面文字从底下透上来、和图标重叠：把强档玻璃底换成"近实色"档。
+     只换令牌、不重写 background —— .glass--strong 的镜面渐变与模糊都保留。 */
+  --glass-bg-strong: var(--glass-bg-solid-strong);
 }
 
 .tab-item {
