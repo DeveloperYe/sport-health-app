@@ -186,6 +186,25 @@
         </view>
       </view>
       <text class="hint">选「跟随系统」时，会随手机的深色模式自动切换。</text>
+
+      <!-- 配色方案：六套，写入 fh_palette 并注入 CSS 变量（真实页面与 APK 生效） -->
+      <view class="pseg-head">
+        <text class="pseg-title">配色</text>
+        <text class="pseg-cur">{{ paletteLabel }}</text>
+      </view>
+      <view class="pseg">
+        <view
+          class="pseg-item"
+          :class="{ on: paletteKey === o.key }"
+          v-for="o in paletteOptions"
+          :key="o.key"
+          @click="choosePalette(o.key)"
+        >
+          <view class="pseg-dot" :style="{ background: o.dot }"></view>
+          <text class="pseg-label">{{ o.label }}</text>
+        </view>
+      </view>
+      <text class="hint">配色会应用到全部页面（含运动、饮食、我的），下次打开仍然生效。</text>
     </view>
 
     <app-tabbar current="profile" />  </view>
@@ -201,6 +220,7 @@ import {
   bmiLabel as bmiTagOf,
 } from '@/utils/body-calc.js'
 import { THEME_OPTIONS, setThemeMode } from '@/utils/theme.js'
+import { getPalette, setPalette, paletteOptions } from '@/utils/palette-apply.js'
 import { accountCardState, listAccounts, getSession } from '@/utils/auth-guard.js'
 import { exportBackupFile, importBackupText, readLatestBackupFromDevice, readBackupForImport } from '@/utils/backup-native.js'
 
@@ -214,6 +234,8 @@ export default {
   data() {
     return {
       themeOptions: THEME_OPTIONS,
+      paletteKey: getPalette(),
+      paletteOptions: paletteOptions(),
       form: { sex: 'male', age: '', height: '', weight: '', bodyFat: '', activity: 1.2 },
       goals: { calorie: '', water: 8, protein: '', weight: '' },
       activityLabels: ACTIVITY_OPTIONS.map((o) => o.label),
@@ -230,6 +252,10 @@ export default {
     }
   },
   computed: {
+    paletteLabel() {
+      const hit = this.paletteOptions.filter((o) => o.key === this.paletteKey)[0]
+      return hit ? hit.label : ''
+    },
     /** 头像圆标：有手机号取后两位，没有就用「我」 */
     avatarText() {
       const phone = (this.accountCard && this.accountCard.phone) || ''
@@ -288,6 +314,10 @@ export default {
   },
   methods: {
     // 切换白天/黑夜（mixin 提供 themeMode；setThemeMode 负责持久化 + 广播）
+    /** 切换配色：写存储 + 立即注入（不用重进页面） */
+    choosePalette(key) {
+      if (setPalette(key)) this.paletteKey = key
+    },
     chooseTheme(v) {
       setThemeMode(v)
       const hit = THEME_OPTIONS.filter((o) => o.value === v)[0]
@@ -629,6 +659,24 @@ export default {
   opacity: 0.9;
 }
 /* theme-seg:2026-11-06 */
+/* 配色选择器 */
+.pseg-head { display: flex; align-items: baseline; justify-content: space-between; margin-top: 26rpx; }
+.pseg-title { font-size: 26rpx; color: $text-main; font-weight: 600; }
+.pseg-cur { font-size: 22rpx; color: $text-muted; }
+.pseg { display: flex; flex-wrap: wrap; gap: 12rpx; margin-top: 14rpx; }
+.pseg-item {
+  display: flex;
+  align-items: center;
+  padding: 12rpx 18rpx;
+  border-radius: 999rpx;
+  background: $bg-card;
+  border: 1rpx solid $border-subtle;
+}
+.pseg-item.on { border-color: var(--accent); background: var(--accent-soft); }
+.pseg-dot { width: 20rpx; height: 20rpx; border-radius: 10rpx; margin-right: 10rpx; }
+.pseg-label { font-size: 23rpx; color: $text-main; }
+.pseg-item.on .pseg-label { font-weight: 600; }
+
 .tseg {
   display: flex;
   gap: 6rpx;
