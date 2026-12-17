@@ -1,5 +1,5 @@
 <template>
-  <view class="page" :class="themeClass">
+  <view class="page" :class="themeClass" :style="paletteStyle">
     <!-- 二级页没有原生导航栏了，自带返回头 -->
     <view class="page-back">
       <view class="back-btn" @click="goBack">
