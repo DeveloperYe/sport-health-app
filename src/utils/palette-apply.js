@@ -13,6 +13,7 @@
 import { PALETTES } from './palette-presets.js'
 
 const KEY = 'fh_palette'
+const subs = []
 const STYLE_ID = 'fh-palette-override'
 
 /** 当前选中的配色 key（读不到/不认识时回落到 mint） */
@@ -36,7 +37,24 @@ export function setPalette(key) {
     return false
   }
   applyPalette(key)
+  for (const cb of subs) {
+    try {
+      cb && cb(key)
+    } catch (e) {
+      /* ignore */
+    }
+  }
   return true
+}
+
+/** 订阅配色变化（页面用它重渲染），返回取消函数 */
+export function onPaletteChange(cb) {
+  if (typeof cb !== 'function') return () => {}
+  subs.push(cb)
+  return () => {
+    const i = subs.indexOf(cb)
+    if (i >= 0) subs.splice(i, 1)
+  }
 }
 
 /**

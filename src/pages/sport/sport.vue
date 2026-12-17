@@ -1,5 +1,5 @@
 <template>
-  <view class="page" :class="themeClass">
+  <view class="page" :class="themeClass" :style="paletteStyle">
     <!-- 顶部类别：横向滚动、多类别。选中项靠「字号加大 + 字重 700 + 强调色」区分（不填色块）。
          轨迹类（跑步 / 健走）走 GPS + 计步；MET 类（骑行 / 游泳 / 篮球…）按 MET×体重×时长算消耗。
          原来这里是 3 个等宽页签：类别一多就挤成一团，第 3 项之后也没法再加。
