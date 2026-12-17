@@ -125,6 +125,75 @@ function readLastCupAt(nowMs) {
  * 发本地通知（App）或页面内提示（H5）。
  * 点击通知后由 installClickHandler 记一杯。
  */
+const CHANNEL_ID = 'fh-water-reminder'
+
+/**
+ * 通知就绪检查（App 端）：
+ *   ① Android 13+（API 33）必须运行时申请 POST_NOTIFICATIONS —— 只在 Manifest 声明不够
+ *   ② Android 8+（API 26）必须有通知渠道，否则通知不显示
+ * 返回 { ok, granted, reason }，任何一步失败都降级成 reason，绝不抛。
+ */
+export function ensureNotificationReady() {
+  const res = { ok: false, granted: false, reason: '' }
+  if (typeof plus === 'undefined' || !plus.android) {
+    res.reason = 'H5 环境没有本地通知（真机才需要）'
+    return res
+  }
+  try {
+    const Build = plus.android.importClass('android.os.Build')
+    const sdk = Number(plus.android.invoke(Build.VERSION, 'SDK_INT')) || 0
+    const main = plus.android.runtimeMainActivity()
+    if (sdk >= 33) {
+      let granted = false
+      try {
+        const ContextCompat = plus.android.importClass('androidx.core.content.ContextCompat')
+        const code = plus.android.invoke(ContextCompat, 'checkSelfPermission', main, 'android.permission.POST_NOTIFICATIONS')
+        granted = Number(code) === 0
+      } catch (e) {
+        /* 拿不到就当作未授权 */
+      }
+      if (!granted) {
+        try {
+          plus.android.invoke(main, 'requestPermissions', ['android.permission.POST_NOTIFICATIONS'], 1001)
+          res.reason = '已弹出通知权限申请，请点「允许」后再试'
+          return res
+        } catch (e2) {
+          res.reason = '需要通知权限：请到系统设置 → 应用 → 通知里打开'
+          return res
+        }
+      }
+    }
+    res.granted = true
+    if (sdk >= 26) {
+      try {
+        const ch = plus.android.newObject('android.app.NotificationChannel', CHANNEL_ID, '喝水提醒', 4)
+        plus.android.invoke(ch, 'setDescription', '按计划间隔提醒喝水')
+        const nm = plus.android.invoke(main, 'getSystemService', 'notification')
+        plus.android.invoke(nm, 'createNotificationChannel', ch)
+      } catch (e) {
+        /* 渠道建不出来不阻断：plus.push 可能用默认渠道 */
+      }
+    }
+    res.ok = true
+    return res
+  } catch (e) {
+    res.reason = (e && e.message) || String(e)
+    return res
+  }
+}
+
+/** 发一条测试通知（设置里的按钮用）：真机点一下就知道通知链路通没通 */
+export function sendTestNotification() {
+  const ready = ensureNotificationReady()
+  if (!ready.ok) {
+    uni.showModal({ title: '通知还没就绪', content: ready.reason || '未知原因', showCancel: false })
+    return ready
+  }
+  const sent = notifyWater({ cupMl: Number(getWaterPrefs().cupMl) || 250, cups: 0, goalCups: 0 })
+  uni.showToast({ title: sent ? '测试通知已发送' : '发送失败', icon: 'none' })
+  return { ok: sent, granted: true, reason: '' }
+}
+
 export function notifyWater(plan = {}) {
   const title = '该喝水了'
   const body = plan.cupMl

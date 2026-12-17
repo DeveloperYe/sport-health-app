@@ -14,7 +14,9 @@
  *  3. 按下：scale(.97) + 扫光（复用 .glass-press 的 ::after），不再额外加
  */
 
-/* 主按钮：半透明彩色玻璃 */
+/* 主按钮：半透明彩色玻璃。
+   外部投影刻意收得很轻（16% / 12rpx）：用户反馈「记录饮食」「喝水」这类大块按钮
+   带一圈同色光晕像贴纸；立体感主要靠顶部镜面 + 内高光 + 底部厚度，投影只做"离地"暗示。 */
 .glass-btn {
   position: relative;
   overflow: hidden;
@@ -28,7 +30,7 @@
   box-shadow:
     inset 0 1rpx 0 rgba(255, 255, 255, 0.45),
     inset 0 -3rpx 0 rgba(0, 0, 0, 0.18),
-    0 8rpx 24rpx color-mix(in srgb, var(--accent) 35%, transparent) !important;
+    0 4rpx 12rpx color-mix(in srgb, var(--accent) 16%, transparent) !important;
   color: var(--on-accent) !important;
   font-weight: 700;
   transition: transform 0.12s var(--ease), box-shadow 0.18s var(--ease), background 0.18s var(--ease);
@@ -42,7 +44,7 @@
     box-shadow:
       inset 0 1rpx 0 rgba(255, 255, 255, 0.45),
       inset 0 -3rpx 0 rgba(0, 0, 0, 0.18),
-      0 6rpx 18rpx rgba(var(--accent-rgb, 11, 191, 154), 0.28) !important;
+      0 4rpx 12rpx rgba(var(--accent-rgb, 11, 191, 154), 0.16) !important;
   }
 }
 
@@ -51,7 +53,7 @@
   box-shadow:
     inset 0 1rpx 0 rgba(255, 255, 255, 0.25),
     inset 0 -1rpx 0 rgba(0, 0, 0, 0.1),
-    0 3rpx 10rpx color-mix(in srgb, var(--accent) 22%, transparent) !important;
+    0 2rpx 6rpx color-mix(in srgb, var(--accent) 12%, transparent) !important;
 }
 
 /* 次按钮：半透明描边玻璃 */
