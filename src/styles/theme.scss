@@ -298,6 +298,10 @@ page {
   --accent-track-empty: rgba(40, 220, 178, 0.3);
   --warm-track-empty: rgba(220, 130, 40, 0.3);
   --cool-track-empty: rgba(40, 145, 220, 0.3);
+  /* 环带浮起：只能用 inset 阴影（非 inset 会被环形 mask 裁掉） */
+  --ring-lift: inset 0 0 0 1rpx rgba(255, 255, 255, 0.08), inset 0 0 12rpx rgba(0, 0, 0, 0.35);
+  /* 端帽浮起 + 顶部高光：与环带同一套深度语言，端帽才不会显得"贴上去" */
+  --ring-cap-shadow: 0 2rpx 8rpx rgba(0, 0, 0, 0.4), inset 0 0 0 1rpx rgba(255, 255, 255, 0.16);
 }
 
 /* ===================== 黑夜 ===================== */
@@ -823,6 +827,8 @@ page {
   --accent-track-empty: rgba(10, 158, 129, 0.3);
   --warm-track-empty: rgba(216, 115, 14, 0.3);
   --cool-track-empty: rgba(44, 143, 242, 0.3);
+  --ring-lift: inset 0 0 0 1rpx rgba(15, 27, 33, 0.06), inset 0 0 12rpx rgba(15, 27, 33, 0.05);
+  --ring-cap-shadow: 0 2rpx 8rpx rgba(15, 27, 33, 0.14), inset 0 0 0 1rpx rgba(255, 255, 255, 0.6);
 }
 
 /* ============ 通用平面组件基线（全局，非 scoped） ============ */

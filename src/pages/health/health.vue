@@ -1,5 +1,5 @@
 <template>
-  <view class="page" :class="themeClass">
+  <view class="page" :class="themeClass" :style="paletteStyle">
     <!-- 首次进入：一次性把权限配齐 -->
     <permissions-gate />
 
@@ -326,6 +326,7 @@
             <view class="wt-switch" :class="{ on: reminderOn }"><view class="wt-switch-dot"></view></view>
           </view>
           <text class="wt-remind-hint">{{ reminderHint }}</text>
+          <view class="wt-remind-test" @click="testWaterNotification">发送测试通知</view>
         </view>
 
         <view class="wt-sheet-actions">
@@ -345,7 +346,7 @@ import PermissionsGate from '@/components/permissions-gate.vue'
 import { getTodayData, getTargets } from '@/utils/storage.js'
 import { getTodaySteps } from '@/utils/health.js'
 import { getWater, setWater } from '@/utils/diet-store.js'
-import { getReminderCfg, setReminderCfg, startWaterReminder, stopWaterReminder } from '@/utils/water-reminder.js'
+import { getReminderCfg, setReminderCfg, startWaterReminder, stopWaterReminder, ensureNotificationReady, sendTestNotification } from '@/utils/water-reminder.js'
 import { getBody, getGoals, saveGoals, today, getWeightLog, upsertWeight, saveBody } from '@/utils/body-store.js'
 import { dayCalories, recentAverages } from '@/utils/day-summary.js'
 import { buildWeekBoard } from '@/utils/week-board.js'
@@ -526,6 +527,8 @@ export default {
         const offset = Math.round((size - diameter) / 2)
         const ratio = Math.min(1, Math.max(0, d.p / 100))
         const deg = ratio * 360
+        // 端帽半径对应的张角（度）：端帽压住弧的最后一小段，那段必须已是终点色
+        const capHalfDeg = d.r > 0 ? ((d.band / 2) / d.r) * (180 / Math.PI) : 0
         // 令牌缺失时退回灰轨道（读不到 var() 时整条 background 会失效，环直接消失）
         // 0% 没有弧 → 用更深的空态轨道，让空环也看得出是哪一项；有弧时用浅轨道保对比度
         const track = ratio <= 0 ? d.trackEmpty || 'var(--bg-card-3)' : d.track || 'var(--bg-card-3)'
@@ -562,10 +565,12 @@ export default {
               // 满环（>=99.9%）必须用单色：渐变从起点色到终点色，闭合处要浅色直接接回深色，
               // 12 点位置会留下一个明显的色阶断口（实测截图可见）。中间态没有这个问题，
               // 因为弧末端接的是轨道色、起点前也是轨道色，只有两端"内部过渡"。
+              // 弧在端帽"前沿"（deg - 半个端帽张角）就到达终点色，端帽内沿才不会有色阶台阶：
+              // 否则端帽是纯终点色、而它压住的那段弧还在渐变途中，看起来"端点比弧深一截"。
               background:
                 ratio >= 0.999
                   ? d.color
-                  : `conic-gradient(from 0deg, ${d.color} 0deg, ${d.color2} ${deg}deg, ${track} ${deg}deg 360deg)`,
+                  : `conic-gradient(from 0deg, ${d.color} 0deg, ${d.color2} ${Math.max(0, deg - capHalfDeg)}deg, ${d.color2} ${deg}deg, ${track} ${deg}deg 360deg)`,
             WebkitMaskImage: maskFor,
             maskImage: maskFor,
           },
@@ -962,7 +967,17 @@ export default {
     },
     /** 切换喝水提醒（写配置 + 立即生效/停止） */
     toggleReminder() {
-      this.reminderOn = !this.reminderOn
+      const next = !this.reminderOn
+      // 打开前先把通知链路准备好：Android 13+ 要运行时权限、8+ 要通知渠道，
+      // 否则开关开了也收不到通知（用户反馈"通知还没有配置"）。
+      if (next) {
+        const ready = ensureNotificationReady()
+        if (!ready.ok) {
+          uni.showModal({ title: '通知还没就绪', content: ready.reason || '请到系统设置里打开通知权限', showCancel: false })
+          return
+        }
+      }
+      this.reminderOn = next
       setReminderCfg({ enabled: this.reminderOn })
       try {
         if (this.reminderOn) startWaterReminder()
@@ -970,6 +985,10 @@ export default {
       } catch (e) {
         /* 起不来不影响其它功能 */
       }
+    },
+    /** 真机点一下就知道通知链路通没通（权限/渠道/plus.push 三者任一不通都会提示） */
+    testWaterNotification() {
+      sendTestNotification()
     },
     async refresh() {
       const todayStr = today()
@@ -1694,6 +1713,16 @@ export default {
   transition: transform 0.18s ease;
 }
 .wt-switch.on .wt-switch-dot { transform: translateX(32rpx); }
+.wt-remind-test {
+  display: inline-block;
+  margin-top: 12rpx;
+  padding: 10rpx 22rpx;
+  font-size: 22rpx;
+  color: $text-main;
+  background: $bg-card;
+  border: 1rpx solid $border-subtle;
+  border-radius: 999rpx;
+}
 .wt-remind-hint { display: block; margin-top: 8rpx; font-size: 20rpx; color: $text-muted; line-height: 1.5; }
 
 .wt-gear {
