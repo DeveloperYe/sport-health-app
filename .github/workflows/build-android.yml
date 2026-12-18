@@ -58,11 +58,29 @@ jobs:
             exit 1
           fi
 
-      # 1) uni-app 编译出 App 离线资源到 dist/build/app
+      # 1) 云端接口配置：App Key / 接口地址走 GitHub Secrets，构建前写进 src/config/api-config.js
+      #    （仓库里只有空占位，真值永远不进公开库）
+      - name: Inject API config from secrets
+        env:
+          SPORT_API_BASE: ${{ secrets.SPORT_API_BASE }}
+          SPORT_API_APP_KEY: ${{ secrets.SPORT_API_APP_KEY }}
+        run: |
+          node -e "
+            const fs = require('fs');
+            const base = process.env.SPORT_API_BASE || '';
+            const key = process.env.SPORT_API_APP_KEY || '';
+            const body = '/** 由 CI 从 GitHub Secrets 注入（请勿手改、勿提交真值） */\n'
+              + 'export const API_CONFIG = { baseUrl: ' + JSON.stringify(base) + ', appKey: ' + JSON.stringify(key) + ' }\n'
+              + 'export function isApiConfigured() { return !!(API_CONFIG.baseUrl && API_CONFIG.appKey) }\n';
+            fs.writeFileSync('src/config/api-config.js', body);
+            console.log('api-config injected:', base ? 'yes' : 'no（仅本地模式）');
+          "
+
+      # 2) uni-app 编译出 App 离线资源到 dist/build/app
       - name: Build uni-app resources
         run: npm run build:app
 
-      # 2) 把 www 资源拷进原生工程 assets（构建复用 SDK 的 WWW 目录占用 gitignore，每次现生）
+      # 3) 把 www 资源拷进原生工程 assets（构建复用 SDK 的 WWW 目录占用 gitignore，每次现生）
       - name: Copy www assets into android project
         run: |
           WWW_DIR="android/app/src/main/assets/apps/__UNI__74D4914/www"

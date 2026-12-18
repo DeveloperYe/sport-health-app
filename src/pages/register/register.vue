@@ -43,6 +43,19 @@
           <view class="mtab-item" :class="{ on: !isRegister }" @click="setMode('login')">登录</view>
         </view>
 
+        <!-- ⓪ 用户名（仅注册；后端账号 = 用户名 + 手机号 + 密码） -->
+        <view class="row" v-if="isRegister" :class="{ err: !!err.username }">
+          <input
+            class="inp"
+            maxlength="24"
+            :value="form.username"
+            placeholder="用户名（2–24 个字符）"
+            placeholder-class="ph"
+            @input="onUsernameInput"
+          />
+        </view>
+        <text class="err-line" v-if="isRegister && err.username">{{ err.username }}</text>
+
         <!-- ① 手机号 -->
         <view class="row" :class="{ err: !!err.phone }">
           <text class="cc">+86</text>
@@ -163,6 +176,8 @@
 
 <script>
 import { getUserId } from '@/utils/storage.js'
+import { apiRegister, apiLogin, isCloudAuthReady } from '@/utils/account-api.js'
+import { syncAfterLogin } from '@/utils/sync-client.js'
 import {
   DEFAULT_POLICY,
   checkPassword,
@@ -188,8 +203,8 @@ export default {
   data() {
     return {
       mode: 'register',
-      form: { phone: '', password: '', confirm: '' },
-      err: { phone: '', password: '', confirm: '' },
+      form: { username: '', phone: '', password: '', confirm: '' },
+      err: { username: '', phone: '', password: '', confirm: '' },
       showPwd: false,
       showPwd2: false,
       // 人机验证
@@ -254,7 +269,7 @@ export default {
     goBack() {
       const pages = typeof getCurrentPages === 'function' ? getCurrentPages() : []
       if (pages.length > 1) uni.navigateBack()
-      else uni.reLaunch({ url: '/pages/profile/profile' })
+      else uni.reLaunch({ url: '/pages/profile/profile', animationType: 'none', animationDuration: 0 })
     },
 
     // ---------- 模式切换 ----------
@@ -400,6 +415,25 @@ export default {
       return true
     },
 
+    onUsernameInput(e) {
+      const v = (e && e.detail && e.detail.value) || ''
+      this.form.username = v
+      if (this.err.username) this.err.username = ''
+    },
+    validateUsername() {
+      const v = String(this.form.username || '').trim()
+      if (v.length < 2 || v.length > 24) {
+        this.err.username = '用户名要 2–24 个字符'
+        return false
+      }
+      if (/[<>/]/.test(v)) {
+        this.err.username = '用户名不能含 < > /'
+        return false
+      }
+      this.err.username = ''
+      return true
+    },
+
     // ---------- 提交 ----------
     async submit() {
       if (this.submitting) return
@@ -416,9 +450,10 @@ export default {
         return
       }
 
+      const nameOk = this.validateUsername()
       const pwdOk = this.validatePassword()
       const confirmOk = this.validateConfirm()
-      if (!phoneOk || !pwdOk || !confirmOk) return
+      if (!nameOk || !phoneOk || !pwdOk || !confirmOk) return
       if (!this.guardOk) {
         // 未通过人机验证时，把注意力引到验证模块（不弹 toast）
         this.guardTone = 'warn'
@@ -432,6 +467,19 @@ export default {
       this.submitting = true
       try {
         await wait(LOADING_MIN_MS)
+        if (isCloudAuthReady()) {
+          const r = await apiRegister({
+            username: String(this.form.username || '').trim(),
+            phone: this.form.phone,
+            password: this.form.password,
+          })
+          if (!r.ok) {
+            this.failText = r.message
+            return
+          }
+          await this.afterCloudAuth()
+          return
+        }
         const r = createAccount({
           phone: this.form.phone,
           password: this.form.password,
@@ -450,6 +498,15 @@ export default {
       this.submitting = true
       try {
         await wait(LOADING_MIN_MS)
+        if (isCloudAuthReady()) {
+          const r = await apiLogin({ phone: this.form.phone, password: this.form.password })
+          if (!r.ok) {
+            this.failText = r.message
+            return
+          }
+          await this.afterCloudAuth()
+          return
+        }
         const r = loginAccount(this.form.phone, this.form.password)
         if (!r.ok) {
           this.handleLoginFail(r)
@@ -459,6 +516,17 @@ export default {
       } finally {
         this.submitting = false
       }
+    },
+    /** 云端注册/登录成功：同步云端数据到本机，再回「我的」页 */
+    async afterCloudAuth() {
+      try {
+        const r = await syncAfterLogin()
+        if (r && r.ok) uni.showToast({ title: '已登录，数据已同步', icon: 'none' })
+        else uni.showToast({ title: '已登录（云端数据稍后同步）', icon: 'none' })
+      } catch (e) {
+        uni.showToast({ title: '已登录', icon: 'none' })
+      }
+      this.goBack()
     },
     handleCreateFail(r) {
       if (r.reason === 'bad_phone') this.err.phone = '手机号格式不对，检查一下'
