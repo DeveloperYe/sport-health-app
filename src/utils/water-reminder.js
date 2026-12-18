@@ -189,30 +189,112 @@ export function sendTestNotification() {
     uni.showModal({ title: '通知还没就绪', content: ready.reason || '未知原因', showCancel: false })
     return ready
   }
+  const via = typeof plus !== 'undefined' && plus.push && plus.push.createMessage ? 'push 模块' : 'Android 原生通知'
   const sent = notifyWater({ cupMl: Number(getWaterPrefs().cupMl) || 250, cups: 0, goalCups: 0 })
-  uni.showToast({ title: sent ? '测试通知已发送' : '发送失败', icon: 'none' })
-  return { ok: sent, granted: true, reason: '' }
+  uni.showToast({ title: sent ? '测试通知已发送（' + via + '）' : '发送失败', icon: 'none' })
+  return { ok: sent, granted: true, reason: '', via }
 }
 
+/**
+ * 发本地通知。
+ *
+ * 两条通路（自动选择）：
+ *   ① plus.push.createMessage —— 需要打包时勾选 Push 模块。**本工程的 SDK 里没有 push/APS 类**
+ *      （已核 lib.5plus.base-release.aar / uniapp-v8-release.aar，push 相关条目为 0），
+ *      所以真机上 plus.push 不存在，调用会报「打包时未添加push模块」。
+ *   ② Android 原生 NotificationManager + Notification.Builder —— 只用系统类，
+ *      不依赖任何 DCloud 模块，本工程可直接用。
+ */
 export function notifyWater(plan = {}) {
   const title = '该喝水了'
   const body = plan.cupMl
     ? `已喝 ${plan.cups || 0}/${plan.goalCups || 0} 杯 · 点这里记一杯（${plan.cupMl} ml）`
     : `已喝 ${plan.cups || 0}/${plan.goalCups || 0} 杯 · 点这里记一杯`
+  const payload = { fhWater: 1, date: todayStr() }
+
   if (typeof plus !== 'undefined' && plus.push && plus.push.createMessage) {
     try {
-      plus.push.createMessage(body, JSON.stringify({ fhWater: 1, date: todayStr() }), {
-        title,
-        cover: false,
-        delay: 0,
-      })
+      plus.push.createMessage(body, JSON.stringify(payload), { title, cover: false, delay: 0 })
       return true
     } catch (e) {
-      /* 落到下面的 toast */
+      /* 落到下面的原生通路 */
     }
+  }
+  if (typeof plus !== 'undefined' && plus.android) {
+    if (notifyViaAndroid(title, body, payload)) return true
   }
   uni.showToast({ title: '该喝水了', icon: 'none' })
   return false
+}
+
+/** Android 原生通知（不依赖 push 模块） */
+function notifyViaAndroid(title, body, payload) {
+  try {
+    const main = plus.android.runtimeMainActivity()
+    const Build = plus.android.importClass('android.os.Build')
+    const sdk = Number(plus.android.invoke(Build.VERSION, 'SDK_INT')) || 0
+    const nm = plus.android.invoke(main, 'getSystemService', 'notification')
+    if (sdk >= 26) {
+      const ch = plus.android.newObject('android.app.NotificationChannel', CHANNEL_ID, '喝水提醒', 4)
+      plus.android.invoke(ch, 'setDescription', '按计划间隔提醒喝水')
+      plus.android.invoke(nm, 'createNotificationChannel', ch)
+    }
+    const builder =
+      sdk >= 26
+        ? plus.android.newObject('android.app.Notification$Builder', main, CHANNEL_ID)
+        : plus.android.newObject('android.app.Notification$Builder', main)
+    plus.android.invoke(builder, 'setContentTitle', title)
+    plus.android.invoke(builder, 'setContentText', body)
+    plus.android.invoke(builder, 'setAutoCancel', true)
+    // 小图标：优先用应用自带 icon，找不到就用系统自带提醒图标
+    let iconId = 0
+    try {
+      const pkg = plus.android.invoke(main, 'getPackageName')
+      const res = plus.android.invoke(main, 'getResources')
+      iconId = Number(plus.android.invoke(res, 'getIdentifier', 'icon', 'drawable', pkg)) || 0
+      if (!iconId) iconId = Number(plus.android.invoke(res, 'getIdentifier', 'ic_popup_reminder', 'drawable', 'android')) || 0
+    } catch (e) {
+      iconId = 0
+    }
+    if (iconId) plus.android.invoke(builder, 'setSmallIcon', iconId)
+    // 点击通知 → 打开 App，并把「记一杯」参数带进去（App onShow 里读 plus.runtime.arguments）
+    try {
+      const pkg = plus.android.invoke(main, 'getPackageName')
+      const pm = plus.android.invoke(main, 'getPackageManager')
+      const intent = plus.android.invoke(pm, 'getLaunchIntentForPackage', pkg)
+      if (intent) {
+        plus.android.invoke(intent, 'putExtra', 'fhWater', 1)
+        plus.android.invoke(intent, 'putExtra', 'fhDate', payload.date)
+        const PendingIntent = plus.android.importClass('android.app.PendingIntent')
+        // FLAG_IMMUTABLE(67108864) | FLAG_UPDATE_CURRENT(134217728)
+        const pi = plus.android.invoke(PendingIntent, 'getActivity', main, 1001, intent, 67108864 | 134217728)
+        plus.android.invoke(builder, 'setContentIntent', pi)
+      }
+    } catch (e) {
+      /* 拿不到 PendingIntent 就只是普通通知，点它只会打开 App */
+    }
+    const n = plus.android.invoke(builder, 'build')
+    plus.android.invoke(nm, 'notify', 1001, n)
+    return true
+  } catch (e) {
+    return false
+  }
+}
+
+/** App 启动/回前台时读「点通知记一杯」的参数；读到就记一杯并返回 true */
+export function consumeWaterLaunchArgs() {
+  try {
+    if (typeof plus === 'undefined' || !plus.runtime) return false
+    const args = plus.runtime.arguments
+    if (!args) return false
+    const hit = typeof args === 'string' ? /fhWater/.test(args) : !!args.fhWater
+    if (!hit) return false
+    const date = (typeof args === 'string' && /fhDate=([\d-]+)/.exec(args)) ? RegExp.$1 : args.fhDate
+    logCupFromNotification({ date })
+    return true
+  } catch (e) {
+    return false
+  }
 }
 
 /** 点通知 → 记一杯（幂等：同一条通知只加一次由调用方保证） */

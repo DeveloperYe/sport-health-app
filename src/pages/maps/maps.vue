@@ -303,7 +303,7 @@ export default {
     goBack() {
       const pages = getCurrentPages ? getCurrentPages() : []
       if (pages.length > 1) uni.navigateBack()
-      else uni.reLaunch({ url: '/pages/health/health' })
+      else uni.reLaunch({ url: '/pages/health/health', animationType: 'none', animationDuration: 0 })
     },
     fmtSize(n) {
       return formatBytes(n)
@@ -620,7 +620,7 @@ export default {
       this.kickMeasure(true)
     },
     goSport() {
-      uni.reLaunch({ url: '/pages/sport/sport' })
+      uni.reLaunch({ url: '/pages/sport/sport', animationType: 'none', animationDuration: 0 })
     },
   },
 }
