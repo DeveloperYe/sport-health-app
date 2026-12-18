@@ -17,9 +17,6 @@
  * 这样 MET 值（8.0 / 4.3）与动作清单都只在各自源头写一次，这里不复制任何数字。
  */
 
-/** 兜底类别的 key：搜索框与自定义动作的落点，没有 MET */
-export const OTHER_CATEGORY_KEY = 'other'
-
 const round1 = (v) => Math.round((Number(v) || 0) * 10) / 10
 
 /**
@@ -27,7 +24,7 @@ const round1 = (v) => Math.round((Number(v) || 0) * 10) / 10
  * @param {object} modes       health.js 的 MODES：{ run: {label:'跑步', met:8.0}, walk: {...} }
  * @param {Array} quickList    nutrition.js 的 QUICK_EXERCISES：[{ name, met }]
  * @returns {Array<{key:string,label:string,kind:'track'|'met',met:number}>}
- *   顺序：轨迹类（按 MODES 顺序）→ MET 类（按快捷清单顺序）→ 兜底「其他运动」
+ *   顺序：轨迹类（按 MODES 顺序）→ MET 类（按快捷清单顺序）
  */
 export function buildSportCategories(modes, quickList) {
   const m = modes || {}
@@ -53,7 +50,6 @@ export function buildSportCategories(modes, quickList) {
     out.push({ key: 'met:' + name, label: name, kind: 'met', met })
   }
 
-  out.push({ key: OTHER_CATEGORY_KEY, label: '其他运动', kind: 'met', met: 0 })
   return out
 }
 
@@ -63,7 +59,7 @@ export function buildSportCategories(modes, quickList) {
  * 选中规则：
  *   轨迹面板   → 与 mode 同 key 的轨迹类
  *   MET 面板、已选动作 → 预设项里按 **名称 + MET** 精确匹配；匹配不到就往末尾追加一个临时项并高亮它
- *   MET 面板、没选动作 → 兜底「其他运动」
+ *   MET 面板、没选动作 → 第一个 MET 类
  *
  * 为什么额外追加临时项（而不是「全部不高亮」或「高亮兜底项」）：
  *   用户通过搜索/自定义选了一个清单里没有的动作（如「爬山」）时，如果一项都不高亮，
@@ -96,7 +92,8 @@ export function resolveCategoryBar(categories, state) {
       transient = true
     }
   } else {
-    activeIndex = items.findIndex((c) => c.key === OTHER_CATEGORY_KEY)
+    // MET 面板还没选动作：高亮第一个 MET 类（兜底「其他运动」已随搜索/自定义一起删掉）
+    activeIndex = items.findIndex((c) => c.kind === 'met' && c.met > 0)
   }
 
   // 极端情况（清单为空 / mode 非法）兜底到第一项：scroll-into-view 得有个目标
