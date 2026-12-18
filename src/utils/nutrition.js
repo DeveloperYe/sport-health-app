@@ -284,7 +284,4 @@ export const QUICK_EXERCISES = [
   { name: '力量训练', met: 5.0 },
   { name: '篮球', met: 6.5 },
   { name: '羽毛球', met: 5.5 },
-  { name: '瑜伽', met: 2.5 },
-  { name: '爬楼梯', met: 8.8 },
-  { name: '太极', met: 3.0 },
 ]
