@@ -122,49 +122,22 @@
       <view class="btn" @click="saveGoalInfo">保存目标</view>
     </view>
 
-    <!-- 数据：导出 / 导入备份文件（换机迁移；序列化、白名单、60 天裁剪、并集合并都在 backup-native 里） -->
+    <!-- 数据同步：本地优先；每天第一次打开自动同步到云端，另有手动按钮 -->
     <view class="card">
       <view class="card-head">
-        <text class="card-title">数据</text>
-        <text class="card-extra">json 文件</text>
+        <text class="card-title">数据同步</text>
+        <text class="card-extra">{{ syncStateText }}</text>
       </view>
-      <text class="hint">换手机前导出一份，到新设备上导入即可。</text>
+      <text class="hint">数据存在这台手机上；每天第一次打开会自动同步到云端，换手机登录同一个账号就能恢复。</text>
 
       <view class="data-actions">
-        <view class="data-btn" :class="{ busy: exporting }" @click="doExportFile">
-          {{ exporting ? '导出中…' : '导出文件' }}
-        </view>
-        <view class="data-btn ghost glass-btn-ghost" :class="{ busy: importing }" @click="askImport">
-          {{ importing ? '导入中…' : '从文件导入' }}
+        <view class="data-btn" :class="{ busy: syncing }" @click="doSync">
+          {{ syncing ? '同步中…' : '立即同步' }}
         </view>
       </view>
 
-      <!-- App 端多一条捷径：直接读本机最近一次导出的那份（H5 没有文件系统，编译期裁掉） -->
-      <!-- #ifdef APP-PLUS -->
-      <text class="data-link" @click="readLatestBackup">读取本机最近一次导出的文件</text>
-      <!-- #endif -->
-
-      <!-- 导出结果：App 端系统分享面板没弹出来时，把落盘路径也写出来，用户能自己去文件管理器取 -->
-      <text class="data-note" v-if="lastExport">已导出 {{ lastExport.fileName }}</text>
-      <text class="data-note" v-if="lastExport && lastExport.path && !lastExport.shared">
-        文件位置：{{ lastExport.path }}
-      </text>
-      <text class="data-note" v-if="lastExport && formatCounts(lastExport.counts)">
-        含 {{ formatCounts(lastExport.counts) }}
-      </text>
-
-      <!-- 导入结果 -->
-      <text class="data-note" v-if="lastImport">
-        已恢复 {{ lastImport.applied }} 项<text v-if="formatCounts(lastImport.counts)">：{{ formatCounts(lastImport.counts) }}</text>
-      </text>
-      <text class="data-note warn" v-if="lastImport && lastImport.skipped">
-        忽略了 {{ lastImport.skipped }} 个本版本不认识的字段
-      </text>
-      <text class="data-note warn" v-if="lastImport && lastImport.failed">
-        有 {{ lastImport.failed }} 项写入失败
-      </text>
-
-      <text class="data-limit">不含账号口令与地图缓存；按天数据只保留最近 60 天。</text>
+      <text class="data-note" v-if="syncNote">{{ syncNote }}</text>
+      <text class="data-limit">同步内容：健康信息、最近 3 个月运动历史、三环近 7 天数据；不含账号口令与地图缓存。</text>
     </view>
 
     <!-- 外观：白天 / 黑夜 -->
@@ -222,7 +195,9 @@ import {
 import { THEME_OPTIONS, setThemeMode } from '@/utils/theme.js'
 import { getPalette, setPalette, paletteOptions } from '@/utils/palette-apply.js'
 import { accountCardState, listAccounts, getSession } from '@/utils/auth-guard.js'
-import { exportBackupFile, importBackupText, readLatestBackupFromDevice, readBackupForImport } from '@/utils/backup-native.js'
+import { syncNow, getSyncState } from '@/utils/sync-client.js'
+import { cloudSession, apiLogout } from '@/utils/account-api.js'
+import { isApiConfigured } from '@/config/api-config.js'
 
 /** 活动量标签去掉括号说明：'中度活动（每周 3–5 次）' → '中度活动' */
 function shortActivityLabel(label) {
@@ -241,17 +216,25 @@ export default {
       activityLabels: ACTIVITY_OPTIONS.map((o) => o.label),
       // 账号入口卡状态（onShow → reload 时重读，从注册页返回立刻反映）
       accountCard: null,
+      syncing: false,
+      syncNote: '',
+      syncState: getSyncState(),
       // 身体信息：展开/收起。初值直接按"本机填过没有"定 —— 放在 data 里而不是 onShow，
       // 是为了避免老用户进页面时先闪一帧展开表单。没填过 → 默认展开。
       editing: !hasBodyData(),
       // 数据卡：导出/导入状态
-      exporting: false,
-      importing: false,
-      lastExport: null,
-      lastImport: null,
     }
   },
   computed: {
+    /** 同步状态一句话：没登录 / 未配置 / 上次成功时间 / 上次失败 */
+    syncStateText() {
+      if (!isApiConfigured()) return '仅本地'
+      if (!cloudSession()) return '未登录'
+      const st = this.syncState || {}
+      if (st.lastOk === true && st.lastSyncAt) return '已同步'
+      if (st.lastOk === false) return '上次失败'
+      return '未同步'
+    },
     paletteLabel() {
       const hit = this.paletteOptions.filter((o) => o.key === this.paletteKey)[0]
       return hit ? hit.label : ''
@@ -344,8 +327,41 @@ export default {
       }
       // 账号入口卡：onShow → reload 会重读，用户从注册页返回时这里立刻变
       this.accountCard = accountCardState({ accounts: listAccounts(), session: getSession() })
+    // 云端已登录时，账号卡直接显示云端身份（用户名 + 手机号末四位）
+    const cs = cloudSession()
+    if (cs && cs.token) {
+      this.accountCard = Object.assign({}, this.accountCard, {
+        mode: 'signed',
+        title: (cs.username ? cs.username + ' · ' : '') + (cs.phoneTail ? '尾号 ' + cs.phoneTail + ' · ' : '') + '已登录',
+        action: '管理',
+        cloud: true,
+      })
+    }
     },
     /** 进注册页（同一个页面按自身状态渲染注册表单 / 登录表单 / 已登录态） */
+    /** 手动同步：拉云端 → 并进本地 → 推回云端 */
+    async doSync() {
+      if (this.syncing) return
+      if (!isApiConfigured()) {
+        this.syncNote = '云端还没配置，数据只存在这台手机上'
+        return
+      }
+      if (!cloudSession()) {
+        this.syncNote = '先登录账号，才能同步到云端'
+        return
+      }
+      this.syncing = true
+      this.syncNote = ''
+      try {
+        const r = await syncNow()
+        this.syncState = getSyncState()
+        this.syncNote = r.ok
+          ? `已同步${r.pulled ? '，从云端恢复 ' + r.pulled + ' 项' : ''}`
+          : '同步失败：' + (r.error === 'network_error' ? '网络不通' : r.error)
+      } finally {
+        this.syncing = false
+      }
+    },
     openAccount() {
       uni.navigateTo({
         url: '/pages/register/register',
@@ -397,116 +413,6 @@ export default {
       this.saveGoalInfo()
     },
 
-    // ---------- 数据：导出 / 导入备份文件（序列化、白名单、裁剪、合并都在 backup-native/backup） ----------
-    /** counts → "饮食 42 天 · 运动 18 天 · 体重 31 条"，没有的项直接跳过 */
-    formatCounts(counts) {
-      const c = counts || {}
-      const parts = []
-      if (c.dietDays) parts.push('饮食 ' + c.dietDays + ' 天')
-      if (c.waterDays) parts.push('饮水 ' + c.waterDays + ' 天')
-      if (c.activityDays) parts.push('运动 ' + c.activityDays + ' 天')
-      if (c.records) parts.push('跑步/走路 ' + c.records + ' 条')
-      if (c.weightLog) parts.push('体重 ' + c.weightLog + ' 条')
-      return parts.join(' · ')
-    },
-    async doExportFile() {
-      if (this.exporting) return
-      this.exporting = true
-      try {
-        const r = await exportBackupFile()
-        if (!r.ok) {
-          uni.showToast({ title: r.reason || '导出失败', icon: 'none' })
-          return
-        }
-        this.lastExport = {
-          fileName: r.fileName,
-          path: r.path || '',
-          shared: !!r.shared,
-          downloaded: !!r.downloaded,
-          counts: r.summary || {},
-        }
-        // H5 是浏览器下载；App 是写入 _doc/ 后弹系统分享面板
-        uni.showToast({
-          title: (r.downloaded ? '已下载 ' : '已导出 ') + r.fileName,
-          icon: 'none',
-        })
-      } finally {
-        this.exporting = false
-      }
-    },
-    /** 主入口：先二次确认（说明覆盖/并集规则），确认后再去读文件 */
-    askImport() {
-      if (this.importing) return
-      uni.showModal({
-        title: '从备份文件恢复',
-        content:
-          '同名的个人数据（身体信息、每日目标、体重记录、跑步/走路记录）会被备份覆盖；按天数据（饮食/饮水/运动）取并集。确定继续？',
-        confirmText: '继续导入',
-        success: async (m) => {
-          if (!m.confirm) return
-          this.importing = true
-          try {
-            const got = await readBackupForImport()
-            if (!got.ok) {
-              // 失败原因通常是一句话（H5 无文件系统 / 还没导出过），用弹窗而不是 toast 才看得全
-              uni.showModal({
-                title: '读不到备份文件',
-                content: got.reason || '请先在旧设备上导出一份备份',
-                showCancel: false,
-              })
-              return
-            }
-            this.runImport(got.text, got.name)
-          } finally {
-            this.importing = false
-          }
-        },
-      })
-    },
-    /** App 端小字入口：先读文件（知道文件名），再用带文件名的确认框导入 */
-    readLatestBackup() {
-      if (this.importing) return
-      this.importing = true
-      readLatestBackupFromDevice().then((got) => {
-        this.importing = false
-        if (!got.ok) {
-          uni.showModal({
-            title: '读不到备份文件',
-            content: got.reason || '请先在旧设备上导出一份备份',
-            showCancel: false,
-          })
-          return
-        }
-        uni.showModal({
-          title: '导入这份备份？',
-          content:
-            got.name + '\n同名的个人数据会被覆盖；按天数据取并集。',
-          confirmText: '导入',
-          success: (m) => {
-            if (m.confirm) this.runImport(got.text, got.name)
-          },
-        })
-      })
-    },
-    runImport(text, fileName) {
-      const r = importBackupText(text)
-      if (!r.ok) {
-        uni.showToast({ title: r.reason || '导入失败', icon: 'none' })
-        return
-      }
-      this.lastImport = {
-        fileName: fileName || '',
-        counts: r.counts || {},
-        applied: (r.applied || []).length,
-        skipped: (r.skipped || []).length,
-        failed: (r.failed || []).length,
-        exportedAt: r.exportedAt || '',
-      }
-      // 备份可能改了身体信息/目标/体重，立刻重读
-      this.reload()
-      this.editing = false
-      uni.showToast({ title: '已恢复 ' + this.lastImport.applied + ' 项', icon: 'success' })
-    },
   },
 }
 </script>

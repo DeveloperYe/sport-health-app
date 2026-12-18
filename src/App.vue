@@ -3,8 +3,9 @@ import { autoSyncSteps } from '@/utils/cloud.js'
 import { nativeStepsEnsure } from '@/utils/native-steps.js'
 import { initTheme, applyTheme, getMode } from '@/utils/theme.js'
 import { initPalette } from '@/utils/palette-apply.js'
+import { maybeAutoSync } from '@/utils/sync-client.js'
 
-import { startWaterReminder, stopWaterReminder, getReminderCfg } from '@/utils/water-reminder.js'
+import { startWaterReminder, stopWaterReminder, getReminderCfg, consumeWaterLaunchArgs } from '@/utils/water-reminder.js'
 
 export default {
   onLaunch: function () {
@@ -21,6 +22,12 @@ export default {
     nativeStepsEnsure()
     // 启动/回到前台时自动同步今日步数（Android 原生计步器 / 微信运动）
     autoSyncSteps()
+    // 每天第一次打开把数据同步到云端（未登录/未配置时静默跳过，失败只记状态、不打扰用户）
+    try {
+      maybeAutoSync()
+    } catch (e) {
+      /* ignore */
+    }
   },
   onHide: function () {},
 }
