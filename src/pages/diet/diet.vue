@@ -378,7 +378,7 @@ export default {
     goBack() {
       const pages = getCurrentPages ? getCurrentPages() : []
       if (pages.length > 1) uni.navigateBack()
-      else uni.reLaunch({ url: '/pages/health/health' })
+      else uni.reLaunch({ url: '/pages/health/health', animationType: 'none', animationDuration: 0 })
     },
     reload() {
       this.summary = dayCalories(this.date)

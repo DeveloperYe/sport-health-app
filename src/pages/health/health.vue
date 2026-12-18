@@ -71,13 +71,56 @@
       </view>
     </view>
 
-    <!-- ===== 板块一：体重管理 ===== -->
-    <view class="card weight-card">
+    <!-- ===== 板块：近 7 天数据看板（三环口径：步数 / 消耗 / 饮水） ===== -->
+    <view class="card">
       <view class="card-head">
-        <text class="card-title">体重</text>
-        <text class="card-tag" v-if="gap7 !== null">近 7 天日均 {{ gap7 > 0 ? '+' : '' }}{{ gap7 }} kcal</text>
+        <text class="card-title">近 7 天数据</text>
+        <text class="card-tag">{{ weekBoard ? weekBoard.recordedDays : 0 }} / 7 天有记录</text>
       </view>
 
+      <template v-if="weekBoard && !weekBoard.allEmpty">
+        <!-- 三序列共用一张图：横轴 7 天，每天 3 根细柱；高度 = 占各自目标的百分比（单位不同不能直接比高度） -->
+        <view class="wb-legend">
+          <view class="wb-lg" v-for="s in weekBoard.series" :key="s.key" :class="'wb-' + s.key">
+            <view class="wb-dot"></view>
+            <text class="wb-lg-k">{{ s.label }}</text>
+            <text class="wb-lg-v">{{ s.avgText }}</text>
+          </view>
+        </view>
+
+        <view class="wb-chart">
+          <view class="wb-group" v-for="(grp, i) in weekBoard.groups" :key="i">
+            <view class="wb-bwrap">
+              <view
+                class="wb-b"
+                v-for="bar in grp.bars"
+                :key="bar.key"
+                :class="['wb-b-' + bar.key, { empty: bar.empty }]"
+                :style="{ height: bar.pct + '%' }"
+              ></view>
+            </view>
+            <text class="wb-x">{{ grp.label }}</text>
+          </view>
+        </view>
+        <view class="wb-legend-note">
+          <text class="wb-note">虚线 = 目标线（100%），对三根柱都成立</text>
+        </view>
+        <text class="card-hint">柱高是「占各自目标的百分比」；没记录的那天不画柱、也不计入日均。</text>
+      </template>
+      <text class="card-hint" v-else>最近 7 天还没有记录：走几步、记一次运动或喝一杯水就会出现在这里。</text>
+    </view>
+
+
+    <!-- ===== 板块：热量管理（体重 + 体重趋势 + 近 7 天缺口 三卡合并；紧邻下面的喝水打卡） ===== -->
+    <view class="card heat-card">
+      <view class="card-head">
+        <text class="card-title">热量管理</text>
+      <text class="card-tag" v-if="gap7 !== null">近 7 天日均 {{ gap7 > 0 ? '+' : '' }}{{ gap7 }} kcal</text>
+      </view>
+
+      <view class="sec-head first">
+        <text class="sec-title">体重</text>
+      </view>
       <view class="fat-row">
         <view class="fat-cell">
           <text class="fat-num">{{ weight || '—' }}</text>
@@ -111,19 +154,16 @@
         <view class="wi-btn glass-btn" @click="saveWeight">记下</view>
       </view>
 
-    </view>
 
-    <!-- ===== 板块：趋势（30 天折线 + 最近一次 / 预测 / 历史） ===== -->
-    <view class="card trend-card">
-      <view class="card-head">
-        <text class="card-title">趋势</text>
-        <text class="card-tag" v-if="weightMeta.last">{{ weightMeta.last }} kg</text>
+      <view class="sec-head">
+        <text class="sec-title">体重趋势</text>
+      <text class="sec-tag" v-if="weightMeta.last">{{ weightMeta.last }} kg</text>
       </view>
 
       <!-- 体重趋势（近 30 天）：纯 CSS 折线，避免 canvas 在 WebView 上的坑 -->
       <view class="trend">
         <view class="trend-head">
-          <text class="trend-title">体重趋势</text>
+          <!-- 标题由小节标题承担，这里只留区间 -->
           <text class="trend-tag" v-if="weightLog.length > 1">{{ minWeight }} – {{ maxWeight }} kg</text>
         </view>
         <view class="trend-box">
@@ -180,64 +220,24 @@
         </view>
       </view>
 
-    </view>
 
-    <!-- ===== 板块：近 7 天缺口 ===== -->
-    <view class="card weekg-card" v-if="weekBars.length">
-      <view class="card-head">
-        <text class="card-title">近 7 天缺口</text>
-        <text class="card-tag">{{ weekCutDays }} 天有缺口</text>
-      </view>
-      <view class="weekg-bars">
-        <view class="weekg-col" v-for="b in weekBars" :key="b.date">
-          <view class="weekg-bar" :class="b.neg ? 'neg' : 'pos'" :style="{ height: b.h + 'rpx' }"></view>
-          <text class="weekg-day">{{ b.label }}</text>
+      <template v-if="weekBars.length">
+        <view class="sec-head">
+          <text class="sec-title">近 7 天缺口</text>
+        <text class="sec-tag">{{ weekCutDays }} 天有缺口</text>
         </view>
-      </view>
-      <text class="card-hint">缺口 = 摄入 −（基础消耗 + 运动消耗）。</text>
-      <view class="card-actions">
-        <view class="mini-btn primary glass-btn" @click="goDiet">记录饮食</view>
-        <view class="mini-btn ghost glass-btn-ghost" @click="goProfile">完善身体信息</view>
-      </view>
-    </view>
-
-    <!-- ===== 板块：近 7 天数据看板（三环口径：步数 / 消耗 / 饮水） ===== -->
-    <view class="card">
-      <view class="card-head">
-        <text class="card-title">近 7 天数据</text>
-        <text class="card-tag">{{ weekBoard ? weekBoard.recordedDays : 0 }} / 7 天有记录</text>
-      </view>
-
-      <template v-if="weekBoard && !weekBoard.allEmpty">
-        <!-- 三序列共用一张图：横轴 7 天，每天 3 根细柱；高度 = 占各自目标的百分比（单位不同不能直接比高度） -->
-        <view class="wb-legend">
-          <view class="wb-lg" v-for="s in weekBoard.series" :key="s.key" :class="'wb-' + s.key">
-            <view class="wb-dot"></view>
-            <text class="wb-lg-k">{{ s.label }}</text>
-            <text class="wb-lg-v">{{ s.avgText }}</text>
+        <view class="weekg-bars">
+          <view class="weekg-col" v-for="b in weekBars" :key="b.date">
+            <view class="weekg-bar" :class="b.neg ? 'neg' : 'pos'" :style="{ height: b.h + 'rpx' }"></view>
+            <text class="weekg-day">{{ b.label }}</text>
           </view>
         </view>
-
-        <view class="wb-chart">
-          <view class="wb-group" v-for="(grp, i) in weekBoard.groups" :key="i">
-            <view class="wb-bwrap">
-              <view
-                class="wb-b"
-                v-for="bar in grp.bars"
-                :key="bar.key"
-                :class="['wb-b-' + bar.key, { empty: bar.empty }]"
-                :style="{ height: bar.pct + '%' }"
-              ></view>
-            </view>
-            <text class="wb-x">{{ grp.label }}</text>
-          </view>
+        <text class="card-hint">缺口 = 摄入 −（基础消耗 + 运动消耗）。</text>
+        <view class="card-actions">
+          <view class="mini-btn primary glass-btn" @click="goDiet">记录饮食</view>
+          <view class="mini-btn ghost glass-btn-ghost" @click="goProfile">完善身体信息</view>
         </view>
-        <view class="wb-legend-note">
-          <text class="wb-note">虚线 = 目标线（100%），对三根柱都成立</text>
-        </view>
-        <text class="card-hint">柱高是「占各自目标的百分比」；没记录的那天不画柱、也不计入日均。</text>
       </template>
-      <text class="card-hint" v-else>最近 7 天还没有记录：走几步、记一次运动或喝一杯水就会出现在这里。</text>
     </view>
 
     <!-- ===== 板块二：喝水打卡（科学饮水：容量 / 时段 / 间隔 / 冷却） ===== -->
@@ -1160,7 +1160,7 @@ export default {
       uni.navigateTo({ url: '/pages/diet/diet' })
     },
     goProfile() {
-      uni.reLaunch({ url: '/pages/profile/profile' })
+      uni.reLaunch({ url: '/pages/profile/profile', animationType: 'none', animationDuration: 0 })
     },
   },
 }
@@ -1242,18 +1242,16 @@ export default {
   position: absolute;
   border-radius: 50%;
   pointer-events: none;
-  /* 中性浮起阴影 + 顶部高光；末尾的 var(--cap-glow, transparent) 是「同色光晕」，
-     由 script 在行内设 --cap-glow（没设就是透明 —— 不会出现"拿文字色发光"的错色状态）。 */
-  /* 不要同色光晕：真机看着"端点偏大"其实是光晕把端帽糊大了一圈，
-     端帽直径必须看起来就等于环带宽。保留中性浮起阴影即可。 */
-  box-shadow: var(--ring-cap-shadow);
-  transition: transform 0.18s var(--ease), box-shadow 0.18s var(--ease);
+  /* ⚠️ 不加任何阴影：阴影会在端帽外沿描出一圈暗边，看起来像"贴上去的圆片"。
+     端帽与环带是同一个颜色（弧在端帽前沿就已到达终点色），不加阴影才能与环融为一体。
+     环带自己的浮起感由 .ring-layer 的 --ring-lift 承担。 */
+  transition: transform 0.18s var(--ease);
 }
 /* 手指跟随：被点中的环，两端端帽光晕加强 = 进度末端的"亮点"。
    ⚠️ 不要放大端帽（曾用 scale(1.28)，真机看着"端点偏大"、像贴了个圆点）：
    端帽直径必须始终等于环带宽度，选中感由环带凸起 + 光晕表达。 */
 .ring-cap.active {
-  box-shadow: var(--ring-cap-shadow);
+  /* 选中时同样不加阴影：凸起与光晕由环带与 .ring-halo 表达 */
 }
 /* 中心文字块是 270px 宽的横带，会盖住 3 点/9 点方向的环；它只显示文字，不该拦截触摸 */
 .ring-center {
@@ -1350,6 +1348,30 @@ export default {
   border: 1rpx solid $border-subtle;
 
   box-shadow: var(--edge-top), var(--shadow-card);}
+/* 合并卡里的小节标题（体重 / 体重趋势 / 近 7 天缺口），避免一整面墙 */
+.sec-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-top: 26rpx;
+  padding-top: 20rpx;
+  border-top: 1rpx solid $border-subtle;
+}
+.sec-head.first {
+  margin-top: 6rpx;
+  padding-top: 0;
+  border-top: none;
+}
+.sec-title {
+  font-size: 26rpx;
+  font-weight: 600;
+  color: $text-main;
+}
+.sec-tag {
+  font-size: 22rpx;
+  color: $text-muted;
+}
+
 .card-head {
   display: flex;
   justify-content: space-between;
