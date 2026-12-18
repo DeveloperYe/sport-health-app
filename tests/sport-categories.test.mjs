@@ -8,11 +8,7 @@
 //      「一项都没高亮」的假 bug
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import {
-  buildSportCategories,
-  resolveCategoryBar,
-  OTHER_CATEGORY_KEY,
-} from '../src/utils/sport-categories.js'
+import { buildSportCategories, resolveCategoryBar } from '../src/utils/sport-categories.js'
 
 // 与 health.js 的 MODES / nutrition.js 的 QUICK_EXERCISES 对齐（都带 uni 或 @ 别名，
 // 纯测试 import 不了，所以按真实内容造一份；数值漂了这组测试会先报错）
@@ -28,22 +24,20 @@ const QUICK = [
   { name: '力量训练', met: 5.0 },
   { name: '篮球', met: 6.5 },
   { name: '羽毛球', met: 5.5 },
-  { name: '瑜伽', met: 2.5 },
-  { name: '爬楼梯', met: 8.8 },
-  { name: '太极', met: 3.0 },
 ]
 
 const cats = buildSportCategories(MODES, QUICK)
 const idxOf = (label) => cats.findIndex((c) => c.label === label)
 
-test('清单：轨迹类在前（按 MODES 顺序），MET 类在后，兜底「其他运动」永远在最后', () => {
-  assert.equal(cats.length, 1 + 1 + 9 + 1, '跑步 + 健走 + 9 个 MET（跑步被剔掉）+ 其他运动')
+test('清单：轨迹类在前（按 MODES 顺序），MET 类在后；没有兜底「其他运动」', () => {
+  assert.equal(cats.length, 2 + 6, '跑步 + 健走 + 6 个 MET（快捷清单里的「跑步」被剔掉）')
   assert.deepEqual(cats.slice(0, 2).map((c) => c.label), ['跑步', '健走'])
   assert.deepEqual(cats.slice(0, 2).map((c) => c.kind), ['track', 'track'])
   assert.equal(cats[2].label, '骑行')
-  assert.equal(cats[cats.length - 1].key, OTHER_CATEGORY_KEY)
-  assert.equal(cats[cats.length - 1].label, '其他运动')
-  assert.equal(cats[cats.length - 1].met, 0, '兜底类别没有 MET')
+  assert.equal(cats[cats.length - 1].label, '羽毛球')
+  assert.ok(cats.every((c) => c.met > 0), '每一项都有 MET（兜底类别已随搜索/自定义一起删掉）')
+  assert.ok(!cats.some((c) => c.label === '其他运动'))
+  assert.ok(!cats.some((c) => ['瑜伽', '爬楼梯', '太极'].includes(c.label)), '已删的三个动作不该出现')
 })
 
 test('清单：MET 值与来源一致（8.0 / 4.3 / 12.3 …），不做二次加工', () => {
@@ -65,7 +59,7 @@ test('清单：过滤是按 label 动态做的，不是硬编码「跑步」', (
     { run: { label: '跑步', met: 8.0 }, walk: { label: '走路', met: 4.3 } },
     [{ name: '走路', met: 3.5 }, { name: '跑步', met: 8.3 }, { name: '游泳', met: 7 }]
   )
-  assert.deepEqual(alt.map((c) => c.label), ['跑步', '走路', '游泳', '其他运动'])
+  assert.deepEqual(alt.map((c) => c.label), ['跑步', '走路', '游泳'])
 })
 
 test('清单：脏数据（无名称 / MET 非正 / 重复名）被丢掉，不会出现空项', () => {
@@ -76,7 +70,7 @@ test('清单：脏数据（无名称 / MET 非正 / 重复名）被丢掉，不�
     { name: '游泳', met: 7 },
     { name: 'null MET' },
   ])
-  assert.deepEqual(dirty.map((c) => c.label), ['跑步', '健走', '游泳', '其他运动'])
+  assert.deepEqual(dirty.map((c) => c.label), ['跑步', '健走', '游泳'])
 })
 
 test('清单：MET 值保留 1 位小数（与 activity-store 落库口径一致）', () => {
@@ -116,9 +110,9 @@ test('选中态：同名但 MET 不同 → 视为临时项，不误认成预设�
   assert.notEqual(r.activeIndex, idxOf('游泳'), '不能高亮预设的「游泳」')
 })
 
-test('选中态：MET 面板还没选动作 → 高亮兜底「其他运动」', () => {
+test('选中态：MET 面板还没选动作 → 高亮第一个 MET 类（兜底「其他运动」已删）', () => {
   const r = resolveCategoryBar(cats, { pageTab: 'other', otherName: '', otherMet: 0 })
-  assert.equal(r.activeKey, OTHER_CATEGORY_KEY)
+  assert.equal(r.activeKey, 'met:骑行')
   assert.equal(r.transient, false)
 })
 

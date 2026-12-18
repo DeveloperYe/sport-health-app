@@ -167,72 +167,8 @@
           </template>
         </view>
 
-        <!-- 忘了开计时器时的补录通道 -->
-        <view class="ot-toggle" @click="showManual = !showManual">
-          {{ showManual ? '收起手动补录' : '忘了计时？手动补录时长' }}
-        </view>
-        <view class="ot-custom" v-if="showManual">
-          <view class="ot-row">
-            <text class="ot-label">时长</text>
-            <input class="ot-input ot-input-min" type="digit" v-model="other.minutes" placeholder="分钟" placeholder-class="ot-ph" />
-            <text class="ot-unit">分钟</text>
-          </view>
-          <view class="ot-row ot-row-calc">
-            <text class="ot-label">预计消耗</text>
-            <text class="ot-cal">{{ otherCalorie }} kcal</text>
-          </view>
-          <view class="ot-mini-btn" @click="addOther">记下来</view>
-        </view>
       </view>
 
-      <!-- 类别条里没有的动作：搜索 + 自定义（长尾兜底，永远留着）。
-           原来的 9 个快捷 chip 已删：类别条里一模一样地都有，留着就是同一批数据的第二份界面。 -->
-      <view class="ot-card">
-        <text class="ot-title">没找到？搜动作或自定义</text>
-        <input
-          class="ot-input"
-          v-model="otherQuery"
-          placeholder="搜动作，如 波比跳 / 爬山 / 广场舞"
-          placeholder-class="ot-ph"
-          @input="searchOther"
-        />
-        <view class="ot-results" v-if="otherResults.length">
-          <view class="ot-result" v-for="r in otherResults" :key="r.name + r.met" @click="pickOther(r)">
-            <text class="ot-result-name">{{ r.name }}</text>
-            <text class="ot-result-met">MET {{ metText(r.met) }}</text>
-          </view>
-        </view>
-
-        <!-- 库里没有的动作：自己填名称 + MET -->
-        <view class="ot-toggle" @click="showCustom = !showCustom">
-          {{ showCustom ? '收起自定义动作' : '+ 自定义动作（自己填名称和 MET）' }}
-        </view>
-        <view class="ot-custom" v-if="showCustom">
-          <input class="ot-input" v-model="custom.name" placeholder="动作名称，如 波比跳" placeholder-class="ot-ph" />
-          <input class="ot-input" type="digit" v-model="custom.met" placeholder="MET 值，如 8" placeholder-class="ot-ph" />
-          <view class="ot-mini-btn" @click="useCustom">用这个动作</view>
-        </view>
-      </view>
-
-      <view class="ot-card">
-        <view class="ot-list-head">
-          <text class="ot-title">今日其他运动</text>
-          <text class="ot-sum" v-if="otherSummary.count">
-            {{ otherSummary.count }} 项 · {{ sumDuration(otherSummary) }} · {{ otherSummary.calorie }} kcal
-          </text>
-        </view>
-        <view v-if="!todayOther.length" class="ot-empty">
-          今天还没有记录：上面选一个动作，点「开始计时」，结束后自动记账
-        </view>
-        <view class="ot-item" v-for="it in todayOther" :key="it.id">
-          <view class="ot-item-main">
-            <text class="ot-item-name">{{ it.name }}</text>
-            <text class="ot-item-sub">MET {{ metText(it.met) }} · {{ durText(it) }}</text>
-          </view>
-          <text class="ot-item-cal">{{ it.calorie }} kcal</text>
-          <text class="ot-item-del" @click="removeOther(it.id)">删除</text>
-        </view>
-      </view>
     </template>
 
     <!-- ===== 运动历史（跨天，从「我的」页搬来） =====
@@ -243,7 +179,7 @@
     <view class="ot-card">
       <view class="ot-list-head">
         <text class="ot-title">运动历史</text>
-        <text class="ot-sum" v-if="historyView.total">共 {{ historyView.total }} 条</text>
+        <text class="ot-sum" v-if="historyView.total">全部运动 · 共 {{ historyView.total }} 条</text>
       </view>
       <view v-if="!historyView.rows.length" class="ot-empty">
         还没有记录，完成一次运动就会出现在这里
@@ -280,15 +216,8 @@ import { collectStepFacts, buildStepReport } from '@/utils/step-selftest.js'
 import { getTodayData, saveTodayData, addRecord, getWeight, removeRecord } from '@/utils/storage.js'
 import { syncDaily } from '@/utils/cloud.js'
 // 其他运动：MET 库检索 + 按 MET×体重×时长 算消耗 + 当日记录存储
-import { QUICK_EXERCISES, searchExercises } from '@/utils/nutrition.js'
-import { calcExerciseCalorie } from '@/utils/body-calc.js'
-import {
-  getDayActivities,
-  addActivity,
-  removeActivity,
-  summarizeActivities,
-  formatActivityDuration,
-} from '@/utils/activity-store.js'
+import { QUICK_EXERCISES } from '@/utils/nutrition.js'
+import { addActivity, removeActivity, formatActivityDuration } from '@/utils/activity-store.js'
 import { today as todayStr, hasWeight } from '@/utils/body-store.js'
 // 运动历史（跨天）：跑步/健走与其他运动混排的记录由 allExerciseHistory 统一成同一种形状，
 // 展示层（真实总数 / 日期只出现一次 / 分批渲染）在 history-view.js，配了单测。
@@ -367,14 +296,7 @@ export default {
       // pageTab 与 mode 仍保留为内部状态：前者决定渲染哪个面板，后者决定计步口径与记录 type。
       categories: buildSportCategories(MODES, QUICK_EXERCISES),
       pageTab: 'track',
-      otherQuery: '',
-      otherResults: [],
-      other: { name: '', met: 0, minutes: '' },
-      todayOther: [], // 今天已记录的其他运动
-      otherSummary: { calorie: 0, minutes: 0, count: 0 },
-      // 自定义动作（MET 库里没有的）
-      showCustom: false,
-      custom: { name: '', met: '' },
+      other: { name: '', met: 0 }, // 当前选中的 MET 动作（点类别条设置）
       // ===== 其他运动的计时会话 =====
       // 用「时间戳 + 已累计毫秒」而不是自增计数：App 切后台时定时器会被节流，
       // 但回到前台按 Date.now() 重算就不会丢时间（与跑步页同一思路）。
@@ -383,7 +305,6 @@ export default {
       otAccumMs: 0, // 之前各段累计
       otNow: 0, // 刷新用（定时器每 250ms 更新）
       otTimer: null,
-      showManual: false, // 手动补录面板
       todayRuns: [], // 今天的跑步/健走记录
       // ===== 运动历史（跨天，从「我的」页搬来）=====
       historyItems: [], // allExerciseHistory() 原始项：跑步/健走与其他运动混排
@@ -438,10 +359,6 @@ export default {
     mapHintText() {
       if (this.state === 'idle') return '青岛离线底图已就绪，开始运动后叠加轨迹'
       return '等待 GPS 定位…（室外更快）'
-    },
-    // 其他运动：MET × 体重 × 时长（与跑步页同一口径，保证热量缺口能对上）
-    otherCalorie() {
-      return calcExerciseCalorie(this.other.met, this.weight, this.other.minutes)
     },
     // ===== 其他运动的计时 =====
     otElapsedMs() {
@@ -499,7 +416,7 @@ export default {
     // 用 body-store.hasWeight() 而不是 getBody()：后者会带回兜底 60kg，永远为真；
     // 也不用 getWeightLog().length，那样老数据只写过 fh_weight 的用户会被误判成"没填"。
     this.weightKnown = hasWeight()
-    this.loadTodayOther()
+    if (this.pageTab === 'other') this.ensureOtherPicked()
     this.loadTodayRuns()
     // 历史可能在「我的」/别的会话里被删过，进页面一律重读
     this.loadHistory()
@@ -578,16 +495,14 @@ export default {
         return
       }
       this.pageTab = 'other'
-      this.loadTodayOther()
-      // 兜底类别没有 MET：保留用户已选的动作，只是把面板露出来（搜索/自定义的入口）
       if (!(Number(c.met) > 0)) return
-      this.other.name = c.label
-      this.other.met = Number(c.met)
-      this.other.minutes = ''
-      this.otherQuery = ''
-      this.otherResults = []
-      this.showCustom = false
-      this.showManual = false
+      this.other = { name: c.label, met: Number(c.met) }
+    },
+    /** 进 MET 面板时若还没选动作，自动带上第一个 MET 类（面板不能空着） */
+    ensureOtherPicked() {
+      if (Number(this.other.met) > 0) return
+      const first = (this.categories || []).find((c) => c.kind === 'met' && c.met > 0)
+      if (first) this.other = { name: first.label, met: Number(first.met) }
     },
 
     // ===== 其他运动的计时会话 =====
@@ -637,9 +552,7 @@ export default {
       })
       const label = this.other.name
       this.otReset()
-      this.other = { name: '', met: 0, minutes: '' }
-      this.loadTodayOther()
-      this.loadHistory() // 跨天历史里也要立刻出现这条
+      this.loadHistory() // 跨天历史里也要立刻出现这条（历史是全部运动共享的）
       uni.showToast({ title: `${label} ${this.formatDurationText(seconds)}已记录`, icon: 'success' })
     },
     // 放弃本场计时（不记账）。保留已选动作，用户可以立刻重新开始计时。
@@ -661,7 +574,6 @@ export default {
       this.otStartedAt = 0
       this.otAccumMs = 0
       this.otNow = 0
-      this.showManual = false
     },
     startOtTimer() {
       this.stopOtTimer()
@@ -678,57 +590,6 @@ export default {
       }
     },
 
-    // ===== 其他运动 =====
-    searchOther() {
-      this.otherResults = searchExercises(this.otherQuery, 12)
-    },
-    pickOther(item) {
-      // 计时进行中换动作会丢掉已计的时间，先让用户结束
-      if (this.otState !== 'idle') {
-        uni.showToast({ title: '先结束当前计时', icon: 'none' })
-        return
-      }
-      this.other.name = item.name
-      this.other.met = Number(item.met) || 0
-      this.other.minutes = ''
-      this.otherResults = []
-      this.otherQuery = ''
-      this.showManual = false
-    },
-    addOther() {
-      const minutes = Number(this.other.minutes)
-      if (!this.other.met) {
-        uni.showToast({ title: '先选一个动作', icon: 'none' })
-        return
-      }
-      if (!(minutes > 0)) {
-        uni.showToast({ title: '填一下时长', icon: 'none' })
-        return
-      }
-      addActivity(todayStr(), {
-        name: this.other.name,
-        met: this.other.met,
-        minutes,
-        calorie: calcExerciseCalorie(this.other.met, this.weight, minutes),
-        weightUsed: this.weight,
-      })
-      this.other = { name: '', met: 0, minutes: '' }
-      this.loadTodayOther()
-      this.loadHistory() // 手动补录也要进跨天历史
-      uni.showToast({ title: '已记录', icon: 'success' })
-    },
-    removeOther(id) {
-      removeActivity(todayStr(), id)
-      this.loadTodayOther()
-      this.loadHistory()
-    },
-    // 时长文案：条目用 formatActivityDuration（秒为真值），汇总用 sumDuration
-    durText(item) {
-      return formatActivityDuration(item)
-    },
-    formatDurationText(seconds) {
-      return formatActivityDuration({ seconds })
-    },
     /**
      * MET 的展示文案：统一一位小数。
      * 只用于界面 —— 落库的 met 仍是数字（8 / 4.3），绝不写字符串进去。
@@ -740,38 +601,6 @@ export default {
       if (!isFinite(n) || n <= 0) return '0.0'
       return n.toFixed(1)
     },
-    sumDuration(sum) {
-      return formatActivityDuration({ seconds: sum.seconds })
-    },
-    loadTodayOther() {
-      const list = getDayActivities(todayStr())
-      this.todayOther = list
-      this.otherSummary = summarizeActivities(list)
-    },
-    // 自定义动作：名称 + MET 都自己填，然后走同一条 MET 计算链
-    useCustom() {
-      if (this.otState !== 'idle') {
-        uni.showToast({ title: '先结束当前计时', icon: 'none' })
-        return
-      }
-      const name = String(this.custom.name || '').trim()
-      const met = Number(this.custom.met)
-      if (!name) {
-        uni.showToast({ title: '填一下动作名称', icon: 'none' })
-        return
-      }
-      if (!(met > 0) || met > 25) {
-        uni.showToast({ title: 'MET 填 1–25 之间的数', icon: 'none' })
-        return
-      }
-      this.other.name = name
-      this.other.met = Math.round(met * 10) / 10
-      this.other.minutes = ''
-      this.showCustom = false
-      this.showManual = false
-      this.custom = { name: '', met: '' }
-    },
-
     // ===== 今日跑步 / 健走记录 =====
     loadTodayRuns() {
       const d = todayStr()
@@ -817,10 +646,9 @@ export default {
           if (!m.confirm) return
           if (r.kind === 'activity') removeActivity(r.date, r.id)
           else removeRecord(r.id)
-          // 同一份数据被三处展示（历史 / 今日记录 / 今日其他运动），一起刷新
+          // 同一份数据在历史与今日记录里都要刷新
           this.loadHistory()
           this.loadTodayRuns()
-          this.loadTodayOther()
           uni.showToast({ title: '已删除', icon: 'success' })
         },
       })
