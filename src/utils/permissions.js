@@ -175,10 +175,18 @@ export async function requestAllPermissions() {
     state.background = hasGranted(second.granted, 'ACCESS_BACKGROUND_LOCATION') ? 'granted' : 'denied'
   }
 
-  // 第三轮：通知（Android 13 / API 33 起才是运行时权限）。前台服务的常驻通知靠它显示
+  // 第三轮：通知权限**只查不申请**。
+  // 原来这里会 request(['android.permission.POST_NOTIFICATIONS'])，
+  // 结果用户一开始跑步/回到运动页就弹"申请通知权限"（用户反馈）。
+  // 通知权限改由用户主动触发：打开「喝水提醒」或点「发送测试通知」时才申请（water-reminder.js）。
   if (sdk >= 33) {
-    const third = await request(['android.permission.POST_NOTIFICATIONS'])
-    state.notification = hasGranted(third.granted, 'POST_NOTIFICATIONS') ? 'granted' : 'denied'
+    try {
+      const main = plus.android.runtimeMainActivity()
+      const code = Number(plus.android.invoke(main, 'checkSelfPermission', 'android.permission.POST_NOTIFICATIONS'))
+      state.notification = code === 0 ? 'granted' : 'denied'
+    } catch (e) {
+      state.notification = 'denied'
+    }
   } else {
     state.notification = 'na'
   }

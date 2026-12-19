@@ -128,6 +128,19 @@ function readLastCupAt(nowMs) {
 const CHANNEL_ID = 'fh-water-reminder'
 
 /**
+ * 打包时没勾 Push 模块的话，**访问 plus.push 这个属性本身就会抛错**
+ * （"打包时未添加push模块"），不是返回 undefined —— 所以不能写 if (plus.push)，
+ * 必须 try/catch 包起来。
+ */
+function hasPush() {
+  try {
+    return typeof plus !== 'undefined' && !!plus.push && typeof plus.push.createMessage === 'function'
+  } catch (e) {
+    return false
+  }
+}
+
+/**
  * 通知就绪检查（App 端）：
  *   ① Android 13+（API 33）必须运行时申请 POST_NOTIFICATIONS —— 只在 Manifest 声明不够
  *   ② Android 8+（API 26）必须有通知渠道，否则通知不显示
@@ -200,7 +213,7 @@ export function sendTestNotification() {
     uni.showModal({ title: '通知还没就绪', content: ready.reason || '未知原因', showCancel: false })
     return ready
   }
-  const via = typeof plus !== 'undefined' && plus.push && plus.push.createMessage ? 'push 模块' : 'Android 原生通知'
+  const via = hasPush() ? 'push 模块' : 'Android 原生通知'
   const sent = notifyWater({ cupMl: Number(getWaterPrefs().cupMl) || 250, cups: 0, goalCups: 0 })
   uni.showToast({ title: sent ? '测试通知已发送（' + via + '）' : '发送失败', icon: 'none' })
   return { ok: sent, granted: true, reason: '', via }
@@ -223,7 +236,7 @@ export function notifyWater(plan = {}) {
     : `已喝 ${plan.cups || 0}/${plan.goalCups || 0} 杯 · 点这里记一杯`
   const payload = { fhWater: 1, date: todayStr() }
 
-  if (typeof plus !== 'undefined' && plus.push && plus.push.createMessage) {
+  if (hasPush()) {
     try {
       plus.push.createMessage(body, JSON.stringify(payload), { title, cover: false, delay: 0 })
       return true
@@ -323,7 +336,7 @@ let clickBound = false
 /** 装上通知点击监听（App 端只装一次） */
 export function installClickHandler() {
   if (clickBound) return
-  if (typeof plus === 'undefined' || !plus.push) return
+  if (!hasPush()) return
   clickBound = true
   try {
     plus.push.addEventListener('click', (msg) => {

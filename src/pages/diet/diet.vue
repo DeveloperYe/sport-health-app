@@ -170,9 +170,9 @@
             @input="onDishInput"
           />
           <!-- 搜索匹配：按输入给候选菜名，点了直接填进去 -->
-          <scroll-view scroll-x class="dish-cands" v-if="dishCandidates.length">
+          <view class="dish-cands" v-if="dishCandidates.length">
             <view class="dish-cand" v-for="d in dishCandidates" :key="d" @click="pickDish(d)">{{ d }}</view>
-          </scroll-view>
+          </view>
           <view class="btn-mini" @click="doEstimate">估算</view>
           <view class="dish-box" v-if="dishResult">
             <text class="dish-line">
@@ -601,12 +601,12 @@ export default {
 }
 .dish-cands {
   display: flex;
-  white-space: nowrap;
+  flex-wrap: wrap;
+  gap: 12rpx;
   margin: 14rpx 0 6rpx;
 }
 .dish-cand {
   display: inline-block;
-  margin-right: 12rpx;
   padding: 10rpx 22rpx;
   font-size: 24rpx;
   color: var(--text-1);

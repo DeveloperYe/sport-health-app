@@ -298,12 +298,28 @@ export const DISH_SUGGESTIONS = [
   '酸辣土豆丝', '干煸豆角', '地三鲜', '白灼虾', '清蒸虾', '凉拌黄瓜', '拍黄瓜', '紫菜蛋花汤',
 ]
 
-/** 菜名模糊匹配：按包含关系 + 前缀优先排序 */
-export function searchDishes(keyword, limit = 8) {
+/**
+ * 菜名匹配（用户反馈"菜品搜索没做好"）：
+ *   · 双向包含：输入「番茄炒蛋」能匹配「西红柿炒鸡蛋」这种写法差异之外的所有包含关系
+ *   · 单字重合也算：输入「炒蛋」能命中「番茄炒蛋」「蛋炒饭」
+ *   · 前缀命中排前面；没输入时给一屏常用菜
+ */
+export function searchDishes(keyword, limit = 12) {
   const kw = String(keyword || '').trim()
   if (!kw) return DISH_SUGGESTIONS.slice(0, limit)
-  const hit = DISH_SUGGESTIONS.filter((d) => d.includes(kw) || kw.includes(d))
-  // 前缀命中排前面
-  hit.sort((a, b) => (a.startsWith(kw) ? 0 : 1) - (b.startsWith(kw) ? 0 : 1))
-  return hit.slice(0, limit)
+  const chars = Array.from(kw)
+  const score = (d) => {
+    if (d === kw) return 0
+    if (d.startsWith(kw)) return 1
+    if (d.includes(kw)) return 2
+    if (kw.includes(d)) return 3
+    // 单字重合：至少命中一半以上的字才算
+    const hit = chars.filter((c) => d.includes(c)).length
+    return hit >= Math.ceil(chars.length / 2) ? 4 + (chars.length - hit) : 99
+  }
+  return DISH_SUGGESTIONS.map((d) => ({ d, s: score(d) }))
+    .filter((x) => x.s < 99)
+    .sort((a, b) => a.s - b.s)
+    .slice(0, limit)
+    .map((x) => x.d)
 }

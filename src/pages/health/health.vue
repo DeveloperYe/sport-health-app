@@ -642,10 +642,19 @@ export default {
       const caps = []
       defs.forEach((d) => {
         const capD = d.band + this.ringCapBoost
-        const pts = capCenters({ r: d.r, ratio: d.p / 100, key: d.key, band: d.band, cx, capD, minStartRatio: 0.06 }).map((p) => ({
-          ...p,
-          bg: p.key.endsWith('-start') ? d.color2 : d.head, // 起点端帽=深色起点、终点端帽=头部高光（与渐变方向一致，接缝才自然）
-        }))
+        const ratio = Math.min(1, Math.max(0, d.p / 100))
+        const pts = capCenters({ r: d.r, ratio, key: d.key, band: d.band, cx, capD, minStartRatio: 0.06 }).map((p) => {
+          const isStart = p.key.endsWith('-start')
+          return {
+            ...p,
+            bg: isStart ? d.color2 : d.head, // 起点端帽=深色起点、终点端帽=头部高光（与渐变方向一致，接缝才自然）
+            // 只画"伸出弧外的那半个圆"：另一半本来压在弧上，颜色一样时会糊成一个圆饼，
+            // 起点处尤其突兀（用户反馈"三环的开头是平的/突兀"）。
+            // 终点端帽：弧按顺时针走，切线方向 = rotate(k×360°)；起点端帽：反向（12 点处朝左）。
+            clip: isStart ? 'polygon(0 0, 50% 0, 50% 100%, 0 100%)' : 'polygon(50% 0, 100% 0, 100% 100%, 50% 100%)',
+            rot: isStart ? 0 : ratio * 360,
+          }
+        })
         if (!pts.length) return
         pts.forEach((pt) => {
           caps.push({
@@ -658,6 +667,9 @@ export default {
               marginLeft: -capD / 2 + 'px',
               marginTop: -capD / 2 + 'px',
               background: pt.bg,
+            clipPath: pt.clip,
+            WebkitClipPath: pt.clip,
+            transform: 'rotate(' + pt.rot + 'deg)',
                 },
           })
         })

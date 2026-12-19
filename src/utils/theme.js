@@ -42,12 +42,20 @@ export function systemTheme() {
   const mm = safe(() => window.matchMedia('(prefers-color-scheme: dark)'), null)
   if (mm && typeof mm.matches === 'boolean') return mm.matches ? 'dark' : 'light'
   // #endif
+  // App 端：**先问 5+ 的 isDarkMode()**。
+  // 原来先读 uni.getSystemInfoSync().theme，不少 ROM 直接返回 'light'（不管系统实际是深色），
+  // 于是提前 return，「跟随系统」永远是白天（用户两次反馈"跟随系统是坏的"）。
+  // ⚠️ 拿不到能力时要返回 null（不是 false）：false 会被当成"系统是亮色"，
+  // 在没有 plus 的环境（H5 / 单测）里就会把「跟随系统」钉死在白天。
+  const darkMode = safe(() => {
+    if (typeof plus === 'undefined' || !plus.navigator || !plus.navigator.isDarkMode) return null
+    return !!plus.navigator.isDarkMode()
+  }, null)
+  if (darkMode === true) return 'dark'
+  if (darkMode === false) return 'light'
   const t = safe(() => uni.getSystemInfoSync().theme, '')
   if (t === 'dark') return 'dark'
   if (t === 'light') return 'light'
-  // App 端部分 ROM 也不给 theme：退回 5+ 的系统信息
-  const darkMode = safe(() => plus.navigator.isDarkMode && plus.navigator.isDarkMode(), null)
-  if (darkMode === true) return 'dark'
   return 'light'
 }
 
