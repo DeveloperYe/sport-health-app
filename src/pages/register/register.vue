@@ -123,6 +123,7 @@
 
       <text class="foot">当前版本不发送短信验证码；账号数据只保存在这台设备。</text>
     </view>
+    <app-feedback />
   </view>
 </template>
 
@@ -463,10 +464,10 @@ export default {
     async afterCloudAuth() {
       try {
         const r = await syncAfterLogin()
-        if (r && r.ok) uni.showToast({ title: '已登录，数据已同步', icon: 'none' })
-        else uni.showToast({ title: '已登录（云端数据稍后同步）', icon: 'none' })
+        if (r && r.ok) this.$toast({ title: '已登录，数据已同步', icon: 'none' })
+        else this.$toast({ title: '已登录（云端数据稍后同步）', icon: 'none' })
       } catch (e) {
-        uni.showToast({ title: '已登录', icon: 'none' })
+        this.$toast({ title: '已登录', icon: 'none' })
       }
       this.goBack()
     },
@@ -497,7 +498,7 @@ export default {
 
     // ---------- 退出 ----------
     logout() {
-      uni.showModal({
+      this.$confirm({
         title: '退出登录',
         content: '只会清除本机的登录状态，账号和这台设备上的记录都还在。',
         success: (m) => {

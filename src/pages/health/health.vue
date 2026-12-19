@@ -1,5 +1,11 @@
 <template>
-  <view class="page" :class="themeClass" :style="paletteStyle">
+  <view
+    class="page"
+    :class="themeClass"
+    :style="paletteStyle"
+    @touchstart="onSwipeStart"
+    @touchend="onSwipeEnd"
+  >
     <!-- 首次进入：一次性把权限配齐 -->
     <permissions-gate />
 
@@ -336,12 +342,19 @@
       </view>
     </view>
 
+    <splash-overlay v-if="splashOn" @done="splashOn = false" />
+
+    <app-feedback />
+
     <app-tabbar current="health" />  </view>
 </template>
 
 <script>
 import AppTabbar from '@/components/app-tabbar.vue'
+import SplashOverlay from '@/components/splash-overlay.vue'
+import { shouldShowSplash } from '@/utils/splash.js'
 import { ringGeometryOf, capCenters, pickRingByPoint, activeRingGeometry } from '@/utils/ring-geometry.js'
+import { PALETTES } from '@/utils/palette-presets.js'
 import PermissionsGate from '@/components/permissions-gate.vue'
 import { getTodayData, getTargets } from '@/utils/storage.js'
 import { getTodaySteps } from '@/utils/health.js'
@@ -372,9 +385,11 @@ import {
 } from '@/utils/water-plan.js'
 
 export default {
-  components: { AppTabbar, PermissionsGate },
+  components: { SplashOverlay, AppTabbar, PermissionsGate },
   data() {
     return {
+      navKey: 'health',
+      splashOn: shouldShowSplash(),
       ringSize: 0,
       // 手指正落在哪个环上（null = 没碰 / 落在空隙）—— 中心显示跟随它
       // activeRing：手指**正在**碰的环（拖动跟随时临时用）
@@ -501,6 +516,27 @@ export default {
      * 每环是一个圆盘，用 radial-gradient 的 mask 挖掉中心，留下环带；
      * conic-gradient 的 from -90deg 让进度从 12 点方向开始。
      */
+    /**
+     * 三环渐变的"头部高光色"：在鲜亮填充色上再混白提亮一档。
+     * 为什么不用 CSS 令牌 / color-mix：令牌缺失会让整条 conic-gradient 失效（环直接消失），
+     * color-mix 在老 Android WebView 上不支持 —— 用 JS 算成 hex 最稳。
+     */
+    ringHead() {
+      const p = PALETTES[this.paletteKey] || PALETTES.mint
+      const v = p[this.theme === 'dark' ? 'dark' : 'light'] || {}
+      const k = this.isDark ? 0.2 : 0.3
+      const mix = (hex) => {
+        const h = String(hex || '#ffffff').replace('#', '')
+        const n = parseInt(h.length === 3 ? h.replace(/(.)/g, '$1$1') : h, 16)
+        const c = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((x) => Math.round(x + (255 - x) * k))
+        return '#' + c.map((x) => x.toString(16).padStart(2, '0')).join('')
+      }
+      return {
+        steps: mix(v['--accent-graphic']),
+        calorie: mix(v['--warm-graphic']),
+        water: mix(v['--cool-graphic']),
+      }
+    },
     rings() {
       const g = ringGeometryOf(this.ringSize)
       if (!g) return []
@@ -516,9 +552,9 @@ export default {
       // var() 在 conic-gradient 里合法：字符串最终落进元素 inline style，由浏览器在元素作用域解析。
       const defs = [
         // color = 鲜亮填充色（清新）；color2 = 同色相的深边界色（承担 WCAG 图形 3:1）
-        { key: 'steps', r: rOuter, band: ag.steps.band, color: 'var(--accent-graphic)', color2: 'var(--accent-graphic-edge)', track: 'var(--accent-track)', trackEmpty: 'var(--accent-track-empty)', p: this.pct(this.steps, this.stepGoal) },
-        { key: 'calorie', r: rMid, band: ag.calorie.band, color: 'var(--warm-graphic)', color2: 'var(--warm-graphic-edge)', track: 'var(--warm-track)', trackEmpty: 'var(--warm-track-empty)', p: this.pct(this.exercise, this.calorieGoal) },
-        { key: 'water', r: rInner, band: ag.water.band, color: 'var(--cool-graphic)', color2: 'var(--cool-graphic-edge)', track: 'var(--cool-track)', trackEmpty: 'var(--cool-track-empty)', p: this.pct(this.water, this.waterGoal) },
+        { key: 'steps', r: rOuter, band: ag.steps.band, color: 'var(--accent-graphic)', color2: 'var(--accent-graphic-edge)', head: this.ringHead.steps, track: 'var(--accent-track)', trackEmpty: 'var(--accent-track-empty)', p: this.pct(this.steps, this.stepGoal) },
+        { key: 'calorie', r: rMid, band: ag.calorie.band, color: 'var(--warm-graphic)', color2: 'var(--warm-graphic-edge)', head: this.ringHead.calorie, track: 'var(--warm-track)', trackEmpty: 'var(--warm-track-empty)', p: this.pct(this.exercise, this.calorieGoal) },
+        { key: 'water', r: rInner, band: ag.water.band, color: 'var(--cool-graphic)', color2: 'var(--cool-graphic-edge)', head: this.ringHead.water, track: 'var(--cool-track)', trackEmpty: 'var(--cool-track-empty)', p: this.pct(this.water, this.waterGoal) },
       ]
 
       return defs.map((d) => {
@@ -566,14 +602,14 @@ export default {
               // 满环（>=99.9%）必须用单色：渐变从起点色到终点色，闭合处要浅色直接接回深色，
               // 12 点位置会留下一个明显的色阶断口（实测截图可见）。中间态没有这个问题，
               // 因为弧末端接的是轨道色、起点前也是轨道色，只有两端"内部过渡"。
-              // 渐变方向：**起点深（边界色）→ 进度头鲜亮**。
-              // 原来反过来（起点鲜亮 → 头部变深），头部最暗、渐变不显眼；
-              // 现在头部是最亮的"进度亮点"，起点深色承担 WCAG 图形对比度。
-              // 弧在端帽"前沿"（deg - 半个端帽张角）就到达终点色，端帽内沿才不会有色阶台阶。
+              // 渐变三段：**起点深（边界色）→ 中段鲜亮 → 头部更亮**。
+              // 之前只有两段（深→鲜亮），用户反馈"渐变不明显"；加一段头部高光后，
+              // 弧从 12 点到进度头是一路变亮的渐变，一眼能看出来。
+              // 弧在端帽"前沿"（deg - 半个端帽张角）就到达头部色，端帽内沿才不会有色阶台阶。
               background:
                 ratio >= 0.999
                   ? d.color
-                  : `conic-gradient(from 0deg, ${d.color2} 0deg, ${d.color} ${Math.max(0, deg - capHalfDeg)}deg, ${d.color} ${deg}deg, ${track} ${deg}deg 360deg)`,
+                  : `conic-gradient(from 0deg, ${d.color2} 0deg, ${d.color} ${Math.min(deg * 0.55, Math.max(0, deg - capHalfDeg))}deg, ${d.head} ${Math.max(0, deg - capHalfDeg)}deg, ${d.head} ${deg}deg, ${track} ${deg}deg 360deg)`,
             WebkitMaskImage: maskFor,
             maskImage: maskFor,
           },
@@ -599,16 +635,16 @@ export default {
       // 看起来偏离弧末端（上次漏了这一行，导致 ag 未定义、端帽全部消失）
       const ag = activeRingGeometry(g, this.focusRing, { grow: 6 })
       const defs = [
-        { key: 'steps', r: ag.steps.r, band: ag.steps.band, color: 'var(--accent-graphic)', color2: 'var(--accent-graphic-edge)', p: this.pct(this.steps, this.stepGoal) },
-        { key: 'calorie', r: ag.calorie.r, band: ag.calorie.band, color: 'var(--warm-graphic)', color2: 'var(--warm-graphic-edge)', p: this.pct(this.exercise, this.calorieGoal) },
-        { key: 'water', r: ag.water.r, band: ag.water.band, color: 'var(--cool-graphic)', color2: 'var(--cool-graphic-edge)', p: this.pct(this.water, this.waterGoal) },
+        { key: 'steps', r: ag.steps.r, band: ag.steps.band, color: 'var(--accent-graphic)', color2: 'var(--accent-graphic-edge)', head: this.ringHead.steps, p: this.pct(this.steps, this.stepGoal) },
+        { key: 'calorie', r: ag.calorie.r, band: ag.calorie.band, color: 'var(--warm-graphic)', color2: 'var(--warm-graphic-edge)', head: this.ringHead.calorie, p: this.pct(this.exercise, this.calorieGoal) },
+        { key: 'water', r: ag.water.r, band: ag.water.band, color: 'var(--cool-graphic)', color2: 'var(--cool-graphic-edge)', head: this.ringHead.water, p: this.pct(this.water, this.waterGoal) },
       ]
       const caps = []
       defs.forEach((d) => {
         const capD = d.band + this.ringCapBoost
         const pts = capCenters({ r: d.r, ratio: d.p / 100, key: d.key, band: d.band, cx, capD, minStartRatio: 0.06 }).map((p) => ({
           ...p,
-          bg: p.key.endsWith('-start') ? d.color2 : d.color, // 起点端帽=深色起点、终点端帽=鲜亮头部（与渐变方向一致，接缝才自然）
+          bg: p.key.endsWith('-start') ? d.color2 : d.head, // 起点端帽=深色起点、终点端帽=头部高光（与渐变方向一致，接缝才自然）
         }))
         if (!pts.length) return
         pts.forEach((pt) => {
@@ -841,14 +877,14 @@ export default {
     saveWeight() {
       const w = Number(this.weightInput)
       if (!(w > 0)) {
-        uni.showToast({ title: '填一下体重', icon: 'none' })
+        this.$toast({ title: '填一下体重', icon: 'none' })
         return
       }
       upsertWeight(today(), w)
       saveBody({ weight: w })
       this.weightInput = ''
       this.refresh()
-      uni.showToast({ title: '已记录', icon: 'success' })
+      this.$toast({ title: '已记录', icon: 'success' })
     },
     /** 一次性刷新全部指标 */
     /**
@@ -955,7 +991,7 @@ export default {
     },
     /** 删除某天的体重记录（removeWeight 之前是从没被调用的死接口） */
     delWeight(date) {
-      uni.showModal({
+      this.$confirm({
         title: '删除体重记录',
         content: '确定删除 ' + this.dateWord(date) + ' 的记录？',
         success: (r) => {
@@ -963,7 +999,7 @@ export default {
           removeWeight(date)
           this.weightLog = getWeightLog()
           this.loadWeek()
-          uni.showToast({ title: '已删除', icon: 'none' })
+          this.$toast({ title: '已删除', icon: 'none' })
         },
       })
     },
@@ -975,7 +1011,7 @@ export default {
       if (next) {
         const ready = ensureNotificationReady()
         if (!ready.ok) {
-          uni.showModal({ title: '通知还没就绪', content: ready.reason || '请到系统设置里打开通知权限', showCancel: false })
+          this.$confirm({ title: '通知还没就绪', content: ready.reason || '请到系统设置里打开通知权限', showCancel: false })
           return
         }
       }
@@ -1080,14 +1116,14 @@ export default {
     /** 点「喝水」：冷却中拒绝并说明原因；否则记一杯并开始冷却 */
     drinkWater() {
       if (this.cdLeft > 0) {
-        uni.showToast({ title: '还差 ' + formatLeft(this.cdLeft) + '，别急', icon: 'none' })
+        this.$toast({ title: '还差 ' + formatLeft(this.cdLeft) + '，别急', icon: 'none' })
         return
       }
       const r = drinkOneCup(today(), Date.now())
       this.water = r.cups
       this.cdLeft = Math.max(0, cooldownLeftMs(r.lastAt, this.plan.intervalMin, Date.now()))
       this.startCdLoop()
-      uni.showToast({ title: '已记录 +' + this.plan.cupMl + ' ml', icon: 'none' })
+      this.$toast({ title: '已记录 +' + this.plan.cupMl + ' ml', icon: 'none' })
     },
     /** 冷却倒计时：每秒刷新一次，到 0 自动停 */
     startCdLoop() {
@@ -1144,7 +1180,7 @@ export default {
     saveWaterSet() {
       const cupMl = this.cupCustomOn ? Number(this.cupCustom) || this.cupSel : this.cupSel
       if (!(cupMl >= 150 && cupMl <= 500)) {
-        uni.showToast({ title: '杯容量请填 150–500 ml', icon: 'none' })
+        this.$toast({ title: '杯容量请填 150–500 ml', icon: 'none' })
         return
       }
       const startHour = this.hmToHour(this.setStart)
@@ -1155,7 +1191,7 @@ export default {
       const p = this.recomputePlan()
       saveGoals({ water: p.cups })
       this.showWaterSet = false
-      uni.showToast({ title: '已保存：每 ' + p.intervalMin + ' 分钟一杯', icon: 'none' })
+      this.$toast({ title: '已保存：每 ' + p.intervalMin + ' 分钟一杯', icon: 'none' })
     },
     // ===== 跳转 =====
     goDiet() {

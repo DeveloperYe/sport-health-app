@@ -1,5 +1,11 @@
 <template>
-  <view class="page" :class="themeClass" :style="paletteStyle">
+  <view
+    class="page"
+    :class="themeClass"
+    :style="paletteStyle"
+    @touchstart="onSwipeStart"
+    @touchend="onSwipeEnd"
+  >
     <!-- 顶部类别：横向滚动、多类别。选中项靠「字号加大 + 字重 700 + 强调色」区分（不填色块）。
          轨迹类（跑步 / 健走）走 GPS + 计步；MET 类（骑行 / 游泳 / 篮球…）按 MET×体重×时长算消耗。
          原来这里是 3 个等宽页签：类别一多就挤成一团，第 3 项之后也没法再加。
@@ -152,10 +158,10 @@
         <text class="ot-timer-hint">{{ otHint }}</text>
 
         <view class="ot-actions">
-          <view v-if="otState === 'idle'" class="ot-mini-btn wide" @click="otStart">开始计时</view>
+          <view v-if="otState === 'idle'" class="ot-mini-btn wide glass-btn" @click="otStart">开始计时</view>
           <template v-else-if="otState === 'running'">
             <view class="ot-mini-btn ghost glass-btn-ghost" @click="otPause">暂停</view>
-            <view class="ot-mini-btn" @click="otFinish">结束并记录</view>
+            <view class="ot-mini-btn glass-btn" @click="otFinish">结束并记录</view>
             <!-- 放弃：误触开始、或开着计时去忙别的事之后，需要一条「不记账」的出口。
                  没有它的话会话永远停在 running，切类别/running 守卫会一直拦着。 -->
             <view class="ot-mini-btn ghost glass-btn-ghost" @click="otCancel">放弃</view>
@@ -197,11 +203,17 @@
       </view>
     </view>
 
+    <splash-overlay v-if="splashOn" @done="splashOn = false" />
+
+    <app-feedback />
+
     <app-tabbar current="sport" />  </view>
 </template>
 
 <script>
 import AppTabbar from '@/components/app-tabbar.vue'
+import SplashOverlay from '@/components/splash-overlay.vue'
+import { shouldShowSplash } from '@/utils/splash.js'
 import { MODES, calcCaloriesBySteps, getTodaySteps, getStepBranches } from '@/utils/health.js'
 import { sessionSteps, branchDelta, baseUsable } from '@/utils/steps-math.js'
 // #ifdef APP-PLUS
@@ -244,9 +256,11 @@ import { formatDistance, formatPace } from '@/utils/geo.js'
 import { getCurrent, getCity } from '@/utils/city-maps.js'
 
 export default {
-  components: { AppTabbar },
+  components: { SplashOverlay, AppTabbar },
   data() {
     return {
+      navKey: 'sport',
+      splashOn: shouldShowSplash(),
       MODES,
       mode: 'run',
       state: 'idle', // idle / running / paused
@@ -469,7 +483,7 @@ export default {
     goMaps() {
       // 运动进行中切地图会让视图层重建，禁止，先结束运动
       if (this.state !== 'idle' || this.otState !== 'idle') {
-        uni.showToast({ title: '先结束当前运动再切地图', icon: 'none' })
+        this.$toast({ title: '先结束当前运动再切地图', icon: 'none' })
         return
       }
       uni.navigateTo({ url: '/pages/maps/maps' })
@@ -486,7 +500,7 @@ export default {
     pickCategory(c) {
       if (!c) return
       if (this.state !== 'idle' || this.otState !== 'idle') {
-        uni.showToast({ title: '先结束当前运动', icon: 'none' })
+        this.$toast({ title: '先结束当前运动', icon: 'none' })
         return
       }
       if (c.kind === 'track') {
@@ -508,7 +522,7 @@ export default {
     // ===== 其他运动的计时会话 =====
     otStart() {
       if (!(Number(this.other.met) > 0)) {
-        uni.showToast({ title: '先选一个动作', icon: 'none' })
+        this.$toast({ title: '先选一个动作', icon: 'none' })
         return
       }
       this.otAccumMs = 0
@@ -537,7 +551,7 @@ export default {
         // otState 还停在 running → 切类别时会被「先结束当前运动」一直拦住，
         // 而结束又记不了账，用户被卡在这条死胡同里。
         this.otReset()
-        uni.showToast({ title: '不到 5 秒，已放弃', icon: 'none' })
+        this.$toast({ title: '不到 5 秒，已放弃', icon: 'none' })
         return
       }
       // 秒是唯一真值：分钟是换算出来的，别让 5 秒被四舍五入成 1 分钟
@@ -553,18 +567,18 @@ export default {
       const label = this.other.name
       this.otReset()
       this.loadHistory() // 跨天历史里也要立刻出现这条（历史是全部运动共享的）
-      uni.showToast({ title: `${label} ${this.formatDurationText(seconds)}已记录`, icon: 'success' })
+      this.$toast({ title: `${label} ${this.formatDurationText(seconds)}已记录`, icon: 'success' })
     },
     // 放弃本场计时（不记账）。保留已选动作，用户可以立刻重新开始计时。
     otCancel() {
       if (this.otState === 'idle') return
-      uni.showModal({
+      this.$confirm({
         title: '放弃本场计时',
         content: '本场计时不会记录，确定放弃吗？',
         success: (m) => {
           if (!m.confirm) return
           this.otReset()
-          uni.showToast({ title: '已放弃本场计时', icon: 'none' })
+          this.$toast({ title: '已放弃本场计时', icon: 'none' })
         },
       })
     },
@@ -611,7 +625,7 @@ export default {
       this.todayRuns = allWorkoutRecords().filter((r) => r.date === d)
     },
     delRun(r) {
-      uni.showModal({
+      this.$confirm({
         title: '删除这次记录',
         content: '删除后今日的运动消耗会同步减少，确定吗？',
         success: (m) => {
@@ -619,7 +633,7 @@ export default {
           removeRecord(r.id)
           this.loadTodayRuns()
           this.loadHistory() // 同一份数据也在跨天历史里，一起刷
-          uni.showToast({ title: '已删除', icon: 'success' })
+          this.$toast({ title: '已删除', icon: 'success' })
         },
       })
     },
@@ -643,7 +657,7 @@ export default {
      */
     delHistory(r) {
       if (!r) return
-      uni.showModal({
+      this.$confirm({
         title: '删除这条记录',
         content: `${r.date} 的${r.name}（${r.calorie} kcal），删除后当日运动消耗会同步减少。确定吗？`,
         success: (m) => {
@@ -653,7 +667,7 @@ export default {
           // 同一份数据在历史与今日记录里都要刷新
           this.loadHistory()
           this.loadTodayRuns()
-          uni.showToast({ title: '已删除', icon: 'success' })
+          this.$toast({ title: '已删除', icon: 'success' })
         },
       })
     },
@@ -745,7 +759,7 @@ export default {
       this.resetSession()
       // 用户是在「已显示暂停」之后才发现回到 idle 的，得给一句话解释，
       // 否则会以为点了暂停却丢了整场（这里只可能是窗口期点暂停这一条路径进来）
-      uni.showToast({ title: '本场运动已取消', icon: 'none' })
+      this.$toast({ title: '本场运动已取消', icon: 'none' })
     },
     pause() {
       if (this.state !== 'running') return
@@ -813,14 +827,14 @@ export default {
         // 静态引入只多约 2 KB，换来真机必成功。
         const r = buildStepReport(await collectStepFacts())
         uni.setClipboardData({ data: r.line + '\n' + r.verdictText, showToast: false })
-        uni.showModal({
+        this.$confirm({
           title: '计步自检',
           content: r.line + '\n\n' + r.verdictText,
           showCancel: false,
           confirmText: '知道了',
         })
       } catch (e) {
-        uni.showToast({ title: '自检失败：' + ((e && e.message) || e), icon: 'none' })
+        this.$toast({ title: '自检失败：' + ((e && e.message) || e), icon: 'none' })
       }
     },
     async finish() {
@@ -849,7 +863,7 @@ export default {
       // 31 秒会被四舍五入成 1 分钟照样入库，与「不足 1 分钟丢弃」不符。
       const seconds = this.seconds
       if (shouldDiscardSession(seconds)) {
-        uni.showToast({ title: '运动时间太短', icon: 'none' })
+        this.$toast({ title: '运动时间太短', icon: 'none' })
         this.resetSession()
         return
       }
@@ -910,7 +924,7 @@ export default {
       syncDaily(daily, record)
 
       this.resetSession()
-      uni.showToast({ title: '运动已保存', icon: 'success' })
+      this.$toast({ title: '运动已保存', icon: 'success' })
       // 保存后刷新今日记录与跨天历史，否则要切页回来才看到
       this.loadTodayRuns()
       this.loadHistory()

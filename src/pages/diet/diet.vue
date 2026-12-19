@@ -24,7 +24,7 @@
 
     <!-- 快捷操作：把选中日期的前一天整套复制过来（大多数人吃得差不多） -->
     <view class="quick-row">
-      <text class="quick-btn" @click="copyPrevDay">复制{{ prevWord }}的记录</text>
+      <text class="quick-btn glass-btn-ghost" @click="copyPrevDay">复制{{ prevWord }}的记录</text>
       <text class="quick-info" v-if="summary.count">{{ summary.count }} 条 · 碳水 {{ summary.carb }}g · 蛋白 {{ summary.protein }}g</text>
     </view>
 
@@ -122,7 +122,7 @@
         <text class="card-title">{{ m.icon }} {{ m.label }}</text>
         <view class="card-head-right">
           <text class="card-extra">{{ mealCalorie(m.key) }} kcal</text>
-          <text class="add-btn" @click="openAdd(m.key)">+ 添加</text>
+          <text class="add-btn glass-btn" @click="openAdd(m.key)">+ 添加</text>
         </view>
       </view>
       <view v-if="!byMeal[m.key] || !byMeal[m.key].length" class="empty">还没有记录</view>
@@ -213,6 +213,7 @@
         </view>
       </view>
     </view>
+    <app-feedback />
   </view>
 </template>
 
@@ -393,11 +394,11 @@ export default {
     copyPrevDay() {
       const n = copyDay(this.prevDate, this.date)
       if (!n) {
-        uni.showToast({ title: `${this.prevWord}没有记录可复制`, icon: 'none' })
+        this.$toast({ title: `${this.prevWord}没有记录可复制`, icon: 'none' })
         return
       }
       this.reload()
-      uni.showToast({ title: `已从${this.prevWord}复制 ${n} 条`, icon: 'success' })
+      this.$toast({ title: `已从${this.prevWord}复制 ${n} 条`, icon: 'success' })
     },
     // 点条目：改份量 / 换餐次 / 删除
     entryAction(e) {
@@ -413,7 +414,7 @@ export default {
     // 改份量：按新旧克数等比例缩放热量与三大营养素（记录里存的是"这份的总值"）
     editAmount(e) {
       const old = Number(e.amount) || 0
-      uni.showModal({
+      this.$confirm({
         title: `改份量（当前 ${old}g）`,
         editable: true,
         placeholderText: '输入新的克数',
@@ -422,7 +423,7 @@ export default {
           if (!m.confirm) return
           const grams = Number(m.content)
           if (!(grams > 0)) {
-            uni.showToast({ title: '克数不对', icon: 'none' })
+            this.$toast({ title: '克数不对', icon: 'none' })
             return
           }
           const k = old > 0 ? grams / old : 0
@@ -503,7 +504,7 @@ export default {
     confirmAdd() {
       const grams = Number(this.amount)
       if (!(grams > 0)) {
-        uni.showToast({ title: '填一下吃了多少克', icon: 'none' })
+        this.$toast({ title: '填一下吃了多少克', icon: 'none' })
         return
       }
       let base = null
@@ -511,14 +512,14 @@ export default {
       let source = 'food'
       if (this.addMode === 'search') {
         if (!this.picked) {
-          uni.showToast({ title: '先选一个食物', icon: 'none' })
+          this.$toast({ title: '先选一个食物', icon: 'none' })
           return
         }
         base = this.picked
         name = this.picked.name
       } else if (this.addMode === 'dish') {
         if (!this.dishResult) {
-          uni.showToast({ title: '先点「估算」', icon: 'none' })
+          this.$toast({ title: '先点「估算」', icon: 'none' })
           return
         }
         base = this.dishResult
@@ -526,7 +527,7 @@ export default {
         source = 'dish'
       } else {
         if (!this.manual.name || !this.manual.name.trim()) {
-          uni.showToast({ title: '填一下名称', icon: 'none' })
+          this.$toast({ title: '填一下名称', icon: 'none' })
           return
         }
         base = {
@@ -551,7 +552,7 @@ export default {
       })
       this.closeAdd()
       this.reload()
-      uni.showToast({ title: '已记录', icon: 'success' })
+      this.$toast({ title: '已记录', icon: 'success' })
     },
     remove(e) {
       removeEntry(this.date, e.id)
@@ -602,9 +603,7 @@ export default {
 .quick-btn {
   font-size: 24rpx;
   color: var(--accent-text);
-  border: 1rpx solid var(--accent-soft-2);
   padding: 8rpx 20rpx;
-  border-radius: 999rpx;
 }
 .quick-info {
   font-size: 20rpx;
@@ -615,9 +614,11 @@ export default {
 .hero {
   margin: 20rpx 24rpx 0;
   padding: $card-pad;
-  border-radius: $card-radius;
+  border-radius: var(--radius-card);
   background: $bg-card;
   border: 1rpx solid $border-subtle;
+  /* 与其它卡同一套立体感：顶部内高光 + 双层投影（原来 hero 是平的，和下面几张卡不一致） */
+  box-shadow: var(--edge-top), var(--shadow-card);
 }
 .hero-head {
   display: flex;
@@ -789,9 +790,7 @@ export default {
 .add-btn {
   font-size: 24rpx;
   color: var(--on-accent);
-  background: $brand-primary;
   padding: 8rpx 20rpx;
-  border-radius: 999rpx;
 }
 .kv {
   display: flex;
@@ -961,7 +960,7 @@ export default {
   font-size: 28rpx;
 }
 .btn-mini.primary {
-  background: var(--accent);
+  /* ⚠️ 不写 background：模板上已经挂了 glass-btn，scoped 的 background 会把玻璃层静默吃掉 */
   color: var(--on-accent);
   font-weight: 700;
 }

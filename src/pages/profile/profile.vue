@@ -1,5 +1,11 @@
 <template>
-  <view class="page" :class="themeClass" :style="paletteStyle">
+  <view
+    class="page"
+    :class="themeClass"
+    :style="paletteStyle"
+    @touchstart="onSwipeStart"
+    @touchend="onSwipeEnd"
+  >
     <!-- 顶部合并卡：账号（三态判定在 auth-guard 的 accountCardState，模板不写判断）+ 身体信息 -->
     <view class="card">
       <view class="acard" v-if="accountCard">
@@ -8,7 +14,7 @@
           <text class="acard-title">{{ accountCard.title }}</text>
           <text class="acard-note">{{ accountCard.syncNote }}</text>
         </view>
-        <text class="acard-btn" @click="openAccount">{{ accountCard.action }}</text>
+        <text class="acard-btn glass-btn" @click="openAccount">{{ accountCard.action }}</text>
       </view>
       <view class="acard-split" v-if="accountCard"></view>
 
@@ -69,7 +75,7 @@
         </view>
 
         <text class="hint">{{ bmrHint }}</text>
-        <view class="btn" @click="saveBodyInfo">保存并计算</view>
+        <view class="btn glass-btn" @click="saveBodyInfo">保存并计算</view>
       </view>
     </view>
 
@@ -97,7 +103,7 @@
     <view class="card">
       <view class="card-head">
         <text class="card-title">每日目标</text>
-        <text class="rec-btn" @click="applyRecommend">一键推荐</text>
+        <text class="rec-btn glass-btn-ghost" @click="applyRecommend">一键推荐</text>
       </view>
       <view class="field">
         <text class="field-label">热量</text>
@@ -119,7 +125,7 @@
         <input class="field-inp" type="digit" v-model="goals.weight" placeholder="如 68" placeholder-class="ph" />
         <text class="field-unit">kg</text>
       </view>
-      <view class="btn" @click="saveGoalInfo">保存目标</view>
+      <view class="btn glass-btn" @click="saveGoalInfo">保存目标</view>
     </view>
 
     <!-- 数据同步：本地优先；每天第一次打开自动同步到云端，另有手动按钮 -->
@@ -131,7 +137,7 @@
       <text class="hint">数据存在这台手机上；每天第一次打开会自动同步到云端，换手机登录同一个账号就能恢复。</text>
 
       <view class="data-actions">
-        <view class="data-btn" :class="{ busy: syncing }" @click="doSync">
+        <view class="data-btn glass-btn" :class="{ busy: syncing }" @click="doSync">
           {{ syncing ? '同步中…' : '立即同步' }}
         </view>
       </view>
@@ -180,11 +186,17 @@
       <text class="hint">配色会应用到全部页面（含运动、饮食、我的），下次打开仍然生效。</text>
     </view>
 
+    <splash-overlay v-if="splashOn" @done="splashOn = false" />
+
+    <app-feedback />
+
     <app-tabbar current="profile" />  </view>
 </template>
 
 <script>
 import AppTabbar from '@/components/app-tabbar.vue'
+import SplashOverlay from '@/components/splash-overlay.vue'
+import { shouldShowSplash } from '@/utils/splash.js'
 import {
   getBody, saveBody, getGoals, saveGoals, hasBodyData, getStoredBody,
 } from '@/utils/body-store.js'
@@ -205,9 +217,11 @@ function shortActivityLabel(label) {
 }
 
 export default {
-  components: { AppTabbar },
+  components: { SplashOverlay, AppTabbar },
   data() {
     return {
+      navKey: 'profile',
+      splashOn: shouldShowSplash(),
       themeOptions: THEME_OPTIONS,
       paletteKey: getPalette(),
       paletteOptions: paletteOptions(),
@@ -304,7 +318,7 @@ export default {
     chooseTheme(v) {
       setThemeMode(v)
       const hit = THEME_OPTIONS.filter((o) => o.value === v)[0]
-      uni.showToast({ title: '外观：' + (hit ? hit.label : v), icon: 'none' })
+      this.$toast({ title: '外观：' + (hit ? hit.label : v), icon: 'none' })
     },
     reload() {
       // 用 getStoredBody()（只含真实填过的字段）而不是 getBody()（带 60kg/170cm/25 岁兜底值）：
@@ -365,7 +379,7 @@ export default {
     openAccount() {
       uni.navigateTo({
         url: '/pages/register/register',
-        fail: () => uni.showToast({ title: '打不开注册页', icon: 'none' }),
+        fail: () => this.$toast({ title: '打不开注册页', icon: 'none' }),
       })
     },
     onActivityChange(e) {
@@ -384,7 +398,7 @@ export default {
       this.reload()
       // 保存成功后自动收起；摘要行由 form 实时派生，会同时更新
       this.editing = false
-      uni.showToast({ title: '已保存', icon: 'success' })
+      this.$toast({ title: '已保存', icon: 'success' })
     },
     saveGoalInfo() {
       saveGoals({
@@ -394,7 +408,7 @@ export default {
         weight: this.goals.weight,
       })
       this.reload()
-      uni.showToast({ title: '已保存', icon: 'success' })
+      this.$toast({ title: '已保存', icon: 'success' })
     },
     applyRecommend() {
       const r = recommendGoals({
@@ -404,7 +418,7 @@ export default {
         targetWeight: this.goals.weight,
       })
       if (!r.calorie) {
-        uni.showToast({ title: '先填身体信息', icon: 'none' })
+        this.$toast({ title: '先填身体信息', icon: 'none' })
         return
       }
       this.goals.calorie = String(r.calorie)
@@ -506,12 +520,12 @@ export default {
   color: $text-muted;
   line-height: 1.5;
 }
+/* ⚠️ 不写 background / border-radius / box-shadow：scoped 的 [data-v-xxx] 特异性高于全局
+   .glass-btn，写了会把玻璃层静默吃掉（不报错、构建也不警告）。底色/圆角/投影都由 glass-btn 给。 */
 .btn {
   margin-top: 22rpx;
   text-align: center;
   padding: 22rpx 0;
-  border-radius: $btn-radius;
-  background: var(--accent);
   color: var(--on-accent);
   font-size: $btn-font-lg;
   font-weight: 700;
@@ -552,9 +566,7 @@ export default {
 .rec-btn {
   font-size: 24rpx;
   color: var(--accent-text);
-  border: 1rpx solid var(--accent-soft-2);
   padding: 8rpx 20rpx;
-  border-radius: 999rpx;
 }
 
 /* flat-press:2026-11-06 */
@@ -668,9 +680,7 @@ export default {
   font-size: 24rpx;
   font-weight: 700;
   color: var(--on-accent);
-  background: var(--accent);
   padding: 12rpx 26rpx;
-  border-radius: var(--radius-pill);
   transition: transform 0.12s var(--ease), opacity 0.18s var(--ease);
 }
 .acard-btn:active {
@@ -727,8 +737,6 @@ export default {
   flex: 1;
   text-align: center;
   padding: 20rpx 0;
-  border-radius: var(--radius-pill);
-  background: var(--accent);
   color: var(--on-accent);
   font-size: $btn-font;
   font-weight: 700;
