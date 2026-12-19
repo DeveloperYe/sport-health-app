@@ -146,18 +146,29 @@ export function ensureNotificationReady() {
     if (sdk >= 33) {
       let granted = false
       try {
-        const ContextCompat = plus.android.importClass('androidx.core.content.ContextCompat')
-        const code = plus.android.invoke(ContextCompat, 'checkSelfPermission', main, 'android.permission.POST_NOTIFICATIONS')
+        // Activity.checkSelfPermission（API 23+）最稳；ContextCompat 在部分 ROM 上 import 不到
+        const code = plus.android.invoke(main, 'checkSelfPermission', 'android.permission.POST_NOTIFICATIONS')
         granted = Number(code) === 0
       } catch (e) {
-        /* 拿不到就当作未授权 */
+        try {
+          const ContextCompat = plus.android.importClass('androidx.core.content.ContextCompat')
+          const code = plus.android.invoke(ContextCompat, 'checkSelfPermission', main, 'android.permission.POST_NOTIFICATIONS')
+          granted = Number(code) === 0
+        } catch (e2) {
+          /* 拿不到就当作未授权 */
+        }
       }
       if (!granted) {
         try {
           plus.android.invoke(main, 'requestPermissions', ['android.permission.POST_NOTIFICATIONS'], 1001)
-          res.reason = '已弹出通知权限申请，请点「允许」后再试'
+          res.ok = true
+          res.granted = false
+          res.reason = '已弹出通知权限申请，请点「允许」'
           return res
         } catch (e2) {
+          // 申请失败不拦开关：提醒本身照常启动，只是发通知时再提示去系统设置开权限
+          res.ok = true
+          res.granted = false
           res.reason = '需要通知权限：请到系统设置 → 应用 → 通知里打开'
           return res
         }

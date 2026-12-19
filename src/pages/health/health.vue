@@ -1009,10 +1009,10 @@ export default {
       // 打开前先把通知链路准备好：Android 13+ 要运行时权限、8+ 要通知渠道，
       // 否则开关开了也收不到通知（用户反馈"通知还没有配置"）。
       if (next) {
+        // 权限只提示、不拦开关：以前这里不通过就 return，用户看到的是"开关打不开 = 通知功能坏了"
         const ready = ensureNotificationReady()
-        if (!ready.ok) {
-          this.$confirm({ title: '通知还没就绪', content: ready.reason || '请到系统设置里打开通知权限', showCancel: false })
-          return
+        if (!ready.ok || !ready.granted) {
+          this.$toast({ title: ready.reason || '请到系统设置里打开通知权限', icon: 'none' })
         }
       }
       this.reminderOn = next

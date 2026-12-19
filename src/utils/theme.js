@@ -175,6 +175,8 @@ export function onThemeChange(cb) {
   }
 }
 
+let autoWatchTimer = null
+
 /** 初始化：读持久化 + 监听系统主题变化 */
 export function initTheme() {
   const saved = safe(() => uni.getStorageSync(KEY), '')
@@ -197,6 +199,18 @@ export function initTheme() {
     else if (mm && mm.addListener) mm.addListener(onChange)
   }, null)
   // #endif
+  // 「跟随系统」在 App 端没有可靠的变更事件（uni.onThemeChange 是小程序 API），
+  // 原来只在 onShow 重算 —— 用户在 App 前台切系统深色时界面不会变（用户反馈"跟随系统是坏的"）。
+  // 这里加一个轻量轮询：只在 mode === 'auto' 时每 2 秒比对一次，变了才重算。
+  if (!autoWatchTimer) {
+    autoWatchTimer = setInterval(() => {
+      if (mode !== 'auto') return
+      const next = resolveMode('auto')
+      if (next !== current) applyTheme('auto')
+    }, 2000)
+    // Node（单测）里不能让常驻定时器吊住事件循环；浏览器没有 unref，用可选链
+    if (autoWatchTimer && typeof autoWatchTimer.unref === 'function') autoWatchTimer.unref()
+  }
   return applyTheme(mode)
 }
 
