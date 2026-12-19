@@ -590,6 +590,10 @@ export default {
       }
     },
 
+    /** 时长文案（秒为真值）：历史行与「结束并记录」的提示都用它 */
+    formatDurationText(seconds) {
+      return formatActivityDuration({ seconds })
+    },
     /**
      * MET 的展示文案：统一一位小数。
      * 只用于界面 —— 落库的 met 仍是数字（8 / 4.3），绝不写字符串进去。
