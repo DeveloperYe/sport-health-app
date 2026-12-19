@@ -269,7 +269,7 @@ export default {
     goBack() {
       const pages = typeof getCurrentPages === 'function' ? getCurrentPages() : []
       if (pages.length > 1) uni.navigateBack()
-      else uni.reLaunch({ url: '/pages/profile/profile', animationType: 'none', animationDuration: 0 })
+      else uni.reLaunch({ url: '/pages/profile/profile' })
     },
 
     // ---------- 模式切换 ----------
