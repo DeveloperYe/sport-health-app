@@ -1160,7 +1160,7 @@ export default {
       uni.navigateTo({ url: '/pages/diet/diet' })
     },
     goProfile() {
-      uni.reLaunch({ url: '/pages/profile/profile', animationType: 'none', animationDuration: 0 })
+      uni.reLaunch({ url: '/pages/profile/profile' })
     },
   },
 }
