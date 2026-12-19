@@ -128,8 +128,8 @@
         <view v-if="!todayRuns.length" class="ot-empty">今天还没有跑步 / 健走记录</view>
         <view class="ot-item" v-for="r in todayRuns" :key="r.id">
           <view class="ot-item-main">
-            <text class="ot-item-name">{{ r.type === 'walk' ? '健走' : '跑步' }} · {{ r.duration || 0 }} 分钟</text>
-            <text class="ot-item-sub">{{ r.steps || 0 }} 步 · {{ distanceBrief(r.distance) }}</text>
+            <text class="ot-item-name">{{ typeLabel(r.type) }} · {{ r.duration || 0 }} 分钟</text>
+            <text class="ot-item-sub">{{ r.type === 'ride' ? '' : (r.steps || 0) + ' 步 · ' }}{{ distanceBrief(r.distance) }}</text>
           </view>
           <text class="ot-item-cal">{{ r.calories || 0 }} kcal</text>
           <text class="ot-item-del" @click="delRun(r)">删除</text>
@@ -357,6 +357,8 @@ export default {
       return m ? m.met : 0
     },
     stepPreview() {
+      // 骑行不计步：计步器对骑行没有意义，显示「—」而不是一个假装准确的数
+      if (this.mode === 'ride') return '—'
       // 运动页步数 = 真实计步器会话内累计（本场走了多少步）
       return this.liveSteps
     },
@@ -539,7 +541,7 @@ export default {
             this.timer = setInterval(() => {
               this.seconds++
             }, 1000)
-            this.startStepSync()
+            if (this.mode !== 'ride') this.startStepSync()
           }
         }
         clearTrackSession()
@@ -704,6 +706,10 @@ export default {
      * 为什么统一：MODES.run.met 是 8.0，JS 里 8.0 === 8，模板直接插值会显示 "MET 8"，
      * 而健走显示 "MET 4.3"，同一行两种精度看着像规则不一致。
      */
+    /** 轨迹类记录的类型文案（run / walk / ride） */
+    typeLabel(t) {
+      return { run: '跑步', walk: '健走', ride: '骑行' }[t] || '跑步'
+    },
     metText(v) {
       const n = Number(v)
       if (!isFinite(n) || n <= 0) return '0.0'
@@ -833,7 +839,7 @@ export default {
         this.seconds++
       }, 1000)
       // 实时刷新真实步数（读一次计步器较廉价；微信运动不走实时，结束时取差值）
-      this.startStepSync()
+      if (this.mode !== 'ride') this.startStepSync()
     },
     // await 期间被暂停/结束：撤掉刚建的采集，整场回到 idle
     // （不留「state=paused 但采集/计时不在」的幽灵会话，用户可重新开始）
@@ -866,7 +872,7 @@ export default {
       this.timer = setInterval(() => {
         this.seconds++
       }, 1000)
-      this.startStepSync()
+      if (this.mode !== 'ride') this.startStepSync()
     },
     clearTimer() {
       if (this.timer) {
@@ -966,7 +972,8 @@ export default {
         this.stepBase = { counter: cur.counter, det: cur.det }
       }
       const counted = cur.ok ? sessionSteps(cur, this.stepBase) : -1
-      const realSteps = counted > 0 ? counted : this.liveSteps > 0 ? this.liveSteps : 0
+      // 骑行不计步：直接记 0，别把计步器在车上晃出来的数当成"步数"
+      const realSteps = this.mode === 'ride' ? 0 : counted > 0 ? counted : this.liveSteps > 0 ? this.liveSteps : 0
 
       const record = {
         id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),

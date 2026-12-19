@@ -430,6 +430,9 @@ export function getStepBranches() {
 export const MODES = {
   run: { label: '跑步', met: 8.0 },
   walk: { label: '健走', met: 4.3 },
+  // 骑行：也走 GPS 轨迹（用户要求"给骑行也加上地图记录轨迹"）。
+  // 不计步（骑行时计步器没有意义），热量仍按 MET × 体重 × 时长，与跑步/健走同一条公式。
+  ride: { label: '骑行', met: 7.5 },
 }
 
 // 按步数估算卡路里（每千步约 40 千卡，以 60kg 为基准线性折算）

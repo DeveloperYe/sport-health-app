@@ -26,6 +26,9 @@ export function dateOfRecord(rec) {
   return `${d.getFullYear()}-${mm}-${dd}`
 }
 
+/** 轨迹类记录的类型文案（run / walk / ride） */
+const TYPE_LABEL = { run: '跑步', walk: '健走', ride: '骑行' }
+
 /** 某天的运动消耗（跑步/健走 + 其他运动） */
 export function dayExercise(date) {
   const runs = getRecords().filter((r) => dateOfRecord(r) === date)
@@ -150,7 +153,7 @@ export function allExerciseHistory() {
     kind: 'run',
     id: r.id,
     date: r.date,
-    title: `${r.type === 'walk' ? '健走' : '跑步'} · ${r.date}`,
+    title: `${TYPE_LABEL[r.type] || '跑步'} · ${r.date}`,
     duration: Math.round((Number(r.duration) || 0) * 60),
     calorie: Number(r.calories) || 0,
     sub: `${r.steps || 0} 步 · ${Math.round(Number(r.distance) || 0)} 米`,
