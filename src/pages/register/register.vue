@@ -72,6 +72,10 @@
         </view>
         <text class="err-line" v-if="err.phone">{{ err.phone }}</text>
 
+        <!-- ② 防机器人：图片滑块（纯本地离线，判定逻辑在 utils/human-check.js） -->
+        <view class="divider" v-if="isRegister"></view>
+        <human-check v-if="isRegister" @change="onHumanChange" />
+
         <!-- ③ 密码 -->
         <view class="divider" v-if="isRegister"></view>
         <view class="row" :class="{ err: !!err.password }">
@@ -129,6 +133,7 @@
 
 <script>
 import { getUserId } from '@/utils/storage.js'
+import HumanCheck from '@/components/human-check.vue'
 import { apiRegister, apiLogin, isCloudAuthReady } from '@/utils/account-api.js'
 import { syncAfterLogin } from '@/utils/sync-client.js'
 import {
@@ -153,10 +158,12 @@ const LOADING_MIN_MS = 150
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 export default {
+  components: { HumanCheck },
   data() {
     return {
       mode: 'register',
       form: { username: '', phone: '', password: '', confirm: '' },
+      humanOk: false, // 图片滑块是否通过
       err: { username: '', phone: '', password: '', confirm: '' },
       showPwd: false,
       showPwd2: false,
@@ -384,6 +391,10 @@ export default {
       return true
     },
 
+    onHumanChange(ok) {
+      this.humanOk = !!ok
+    },
+
     // ---------- 提交 ----------
     async submit() {
       if (this.submitting) return
@@ -404,6 +415,11 @@ export default {
       const pwdOk = this.validatePassword()
       const confirmOk = this.validateConfirm()
       if (!nameOk || !phoneOk || !pwdOk || !confirmOk) return
+      if (!this.humanOk) {
+        // 没通过滑块验证：把注意力引到验证模块（不弹窗，避免打断）
+        this.failText = '先完成上面的安全验证（把拼图拖到缺口位置）'
+        return
+      }
       await this.runRegister()
     },
     async runRegister() {
