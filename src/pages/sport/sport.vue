@@ -238,7 +238,15 @@ import { buildHistoryRows, moreHistoryLimit, HISTORY_INITIAL } from '@/utils/his
 // 顶部类别条（横向滚动）：类别清单数据驱动 + 选中态纯函数解析，配 tests/sport-categories.test.mjs
 import { buildSportCategories, resolveCategoryBar } from '@/utils/sport-categories.js'
 // GPS 轨迹：采集/滤波/距离在 track.js，格式化在 geo.js
-import { startTrack, stopTrack, pauseTrack, resumeTrack, onTrackUpdate, getTrack, elapsedMs } from '@/utils/track.js'
+import { startTrack, stopTrack, pauseTrack, resumeTrack, onTrackUpdate, getTrack, elapsedMs, isTracking } from '@/utils/track.js'
+import {
+  saveTrackSession,
+  getTrackSession,
+  clearTrackSession,
+  saveOtSession,
+  getOtSession,
+  clearOtSession,
+} from '@/utils/workout-session.js'
 // 会话状态机（纯函数，配 tests/sport-session.test.mjs）：
 // 修「双击结束写两条记录」与「start 的 await 窗口里点结束 → state 归位但 GPS 还在跑」。
 // 那两个 bug 会让切类别（pickCategory）/ 切地图（goMaps）的守卫失真，详见该文件头注释。
@@ -423,6 +431,9 @@ export default {
       })
     },
   },
+  created() {
+    this.rehydrateSession()
+  },
   onShow() {
     this.pageVisible = true
     this.weight = getWeight()
@@ -459,17 +470,95 @@ export default {
     if (this.state !== 'idle') this.pointsAtHide = this.trackPoints.length
   },
   onUnload() {
+    // 运动进行中离开页面：**不能结束采集**（原来这里 stopTrack()，切走再回来就重置了）。
+    // track.js 的会话是模块级的，GPS 与计时继续跑；这里只退订 UI 回调、清页面定时器，
+    // 并把 UI 状态存进全局暂存，页面重建时在 created() 里恢复。
+    const running = this.state !== 'idle' || this.otState !== 'idle'
+    if (running) {
+      if (this.state !== 'idle') {
+        saveTrackSession({
+          state: this.state,
+          mode: this.mode,
+          pageTab: this.pageTab,
+          stepBase: this.stepBase,
+          liveSteps: this.liveSteps,
+        })
+      }
+      if (this.otState !== 'idle') {
+        saveOtSession({
+          otState: this.otState,
+          otStartedAt: this.otStartedAt,
+          otAccumMs: this.otAccumMs,
+          name: this.other.name,
+          met: this.other.met,
+          pageTab: this.pageTab,
+        })
+      }
+    }
     this.clearTimer()
     this.clearStepTimer()
     this.stopOtTimer()
-    // 页面销毁时绝不能留下运行中的 GPS 监听
     if (this.offTrack) {
       this.offTrack()
       this.offTrack = null
     }
-    stopTrack()
+    // 只有空闲时才按原逻辑收尾；进行中必须留着会话
+    if (!running) stopTrack()
   },
   methods: {
+    /**
+     * 页面重建后恢复进行中的运动会话（切 tab 回来不重置）。
+     * 只在 track.js 真的有会话时恢复；暂存里有、但采集已经没了（进程被杀等）就丢弃。
+     */
+    rehydrateSession() {
+      const ts = getTrackSession()
+      if (ts) {
+        if (isTracking()) {
+          this.state = ts.state
+          this.mode = ts.mode
+          this.pageTab = ts.pageTab || this.pageTab
+          this.stepBase = ts.stepBase || { counter: -1, det: -1 }
+          this.liveSteps = ts.liveSteps || 0
+          const snap = getTrack()
+          if (snap) {
+            this.trackPoints = snap.points.slice()
+            this.gpsDistance = snap.distance
+            this.estimatedDistance = snap.estimatedDistance || 0
+            if (snap.error) this.gpsError = snap.error
+          }
+          this.offTrack = onTrackUpdate((sn) => {
+            if (!sn) return
+            this.trackPoints = sn.points.slice()
+            this.gpsDistance = sn.distance
+            this.estimatedDistance = sn.estimatedDistance || 0
+            if (sn.error) this.gpsError = sn.error
+          })
+          this.seconds = Math.floor(elapsedMs() / 1000)
+          if (this.state === 'running') {
+            this.clearTimer()
+            this.timer = setInterval(() => {
+              this.seconds++
+            }, 1000)
+            this.startStepSync()
+          }
+        }
+        clearTrackSession()
+      }
+
+      const os = getOtSession()
+      if (os) {
+        if (os.otState && os.otState !== 'idle') {
+          this.otState = os.otState
+          this.otStartedAt = os.otStartedAt
+          this.otAccumMs = os.otAccumMs
+          this.other = { name: os.name, met: os.met }
+          this.pageTab = os.pageTab || this.pageTab
+          if (this.otState === 'running') this.startOtTimer()
+        }
+        clearOtSession()
+      }
+    },
+
     // ===== 底图城市 =====
     // 当前用的是哪个城市的离线包：装了就用下载的，没装就用包内自带的青岛包
     refreshMapCity() {
@@ -583,6 +672,7 @@ export default {
       })
     },
     otReset() {
+      clearOtSession()
       this.stopOtTimer()
       this.otState = 'idle'
       this.otStartedAt = 0
@@ -930,6 +1020,7 @@ export default {
       this.loadHistory()
     },
     resetSession() {
+      clearTrackSession()
       // 一次清干净：字段清单在 utils/sport-session.js 的 mergeSessionReset（配了单测）。
       // 除了会话本字段，还包括**重入锁 finishing**、estimatedDistance（否则 idle 下
       // 仍显示「含估算 X 米」）、gpsError、mapMode/mapFallbackText（上一轮越界降级
