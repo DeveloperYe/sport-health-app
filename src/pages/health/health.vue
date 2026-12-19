@@ -507,7 +507,6 @@ export default {
       const { size } = g
       // 选中的环加粗外扩（凸起）；其余保持原样
       const ag = activeRingGeometry(g, this.focusRing, { grow: 6 })
-      const band = g.band
       const rOuter = ag.steps.r
       const rMid = ag.calorie.r
       const rInner = ag.water.r
@@ -533,8 +532,10 @@ export default {
         // 0% 没有弧 → 用更深的空态轨道，让空环也看得出是哪一项；有弧时用浅轨道保对比度
         const track = ratio <= 0 ? d.trackEmpty || 'var(--bg-card-3)' : d.track || 'var(--bg-card-3)'
         const maskFor = `radial-gradient(farthest-side, transparent calc(100% - ${d.band}px), #000 calc(100% - ${d.band}px))`
-        // 光晕层：用 border 画环带（不被 mask 裁），外发光用 box-shadow
-        const haloD = Math.round((d.r + 3) * 2)
+        // 光晕层：用 border 画环带（不被 mask 裁），外发光用 box-shadow。
+        // ⚠️ 必须与弧**完全同半径同带宽**：原来写成 (d.r + 3) * 2，光晕整体外移 3px，
+        // 聚焦时弧外面会多出一圈错位的柔光环（用户反馈"点击放大就出问题"）。
+        const haloD = Math.round(d.r * 2)
         const haloOff = Math.round((size - haloD) / 2)
         return {
           key: d.key,
@@ -565,12 +566,14 @@ export default {
               // 满环（>=99.9%）必须用单色：渐变从起点色到终点色，闭合处要浅色直接接回深色，
               // 12 点位置会留下一个明显的色阶断口（实测截图可见）。中间态没有这个问题，
               // 因为弧末端接的是轨道色、起点前也是轨道色，只有两端"内部过渡"。
-              // 弧在端帽"前沿"（deg - 半个端帽张角）就到达终点色，端帽内沿才不会有色阶台阶：
-              // 否则端帽是纯终点色、而它压住的那段弧还在渐变途中，看起来"端点比弧深一截"。
+              // 渐变方向：**起点深（边界色）→ 进度头鲜亮**。
+              // 原来反过来（起点鲜亮 → 头部变深），头部最暗、渐变不显眼；
+              // 现在头部是最亮的"进度亮点"，起点深色承担 WCAG 图形对比度。
+              // 弧在端帽"前沿"（deg - 半个端帽张角）就到达终点色，端帽内沿才不会有色阶台阶。
               background:
                 ratio >= 0.999
                   ? d.color
-                  : `conic-gradient(from 0deg, ${d.color} 0deg, ${d.color2} ${Math.max(0, deg - capHalfDeg)}deg, ${d.color2} ${deg}deg, ${track} ${deg}deg 360deg)`,
+                  : `conic-gradient(from 0deg, ${d.color2} 0deg, ${d.color} ${Math.max(0, deg - capHalfDeg)}deg, ${d.color} ${deg}deg, ${track} ${deg}deg 360deg)`,
             WebkitMaskImage: maskFor,
             maskImage: maskFor,
           },
@@ -605,7 +608,7 @@ export default {
         const capD = d.band + this.ringCapBoost
         const pts = capCenters({ r: d.r, ratio: d.p / 100, key: d.key, band: d.band, cx, capD, minStartRatio: 0.06 }).map((p) => ({
           ...p,
-          bg: p.key.endsWith('-start') ? d.color : d.color2, // 起点用起点色、终点用终点色（有渐变时接缝才自然）
+          bg: p.key.endsWith('-start') ? d.color2 : d.color, // 起点端帽=深色起点、终点端帽=鲜亮头部（与渐变方向一致，接缝才自然）
         }))
         if (!pts.length) return
         pts.forEach((pt) => {
@@ -619,8 +622,7 @@ export default {
               marginLeft: -capD / 2 + 'px',
               marginTop: -capD / 2 + 'px',
               background: pt.bg,
-              '--cap-glow': pt.bg,
-            },
+                },
           })
         })
       })
@@ -1230,10 +1232,11 @@ export default {
   box-shadow: var(--ring-lift);
   transition: filter 0.18s var(--ease);
 }
-/* 手指跟随（选中的环整带提亮）：brightness 只改颜色、不产生新几何，
-   经过 mask 仍按原样裁切，所以安全。 */
+/* 手指跟随：**不改颜色**。原来这里有 brightness(1.12) saturate(1.08)，
+   聚焦时整条弧被提亮 → 用户反馈"不点击时颜色对、一点就变"。
+   聚焦感由「环带加粗外扩 + 光晕」表达，颜色保持与未聚焦时一致。 */
 .ring-layer.active {
-  filter: brightness(1.12) saturate(1.08);
+  filter: none;
 }
 .ring-cap {
   /* 弧两端的圆头：尺寸/位置/颜色全部由行内样式给出（.ring-cap 只是载体），
