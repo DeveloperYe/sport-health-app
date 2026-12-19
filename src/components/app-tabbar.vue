@@ -9,24 +9,29 @@
       全局 glass 层 → 提供 .glass / .glass--strong / .glass-press 与 --glass-* 令牌
       本组件      → 只提供几何（定位/尺寸/层级）、图标、文字、路由
     本文件的 scoped 样式会带 [data-v-xxx]（特异性 0,2,0），**永远赢过全局 .glass（0,1,0）**。
-    所以这里**绝不能**声明 background / box-shadow / border-radius —— 一旦写了，
+    所以**根元素**上绝不能声明 background / box-shadow / border-radius —— 一旦写了，
     玻璃底色会被静默吃掉（不报错、构建也不警告，只是没效果）。
+    子元素（.tab-pill）不受此限。
   -->
   <view class="app-tabbar glass glass--strong">
-    <view
-      v-for="it in items"
-      :key="it.key"
-      class="tab-item glass-press"
-      :class="{ on: current === it.key }"
-      @click="go(it)"
-    >
-      <view class="tab-glow" v-if="current === it.key"></view>
-      <!-- 图标用 CSS mask 上色：形状取自原 PNG（单色+透明通道），颜色跟随 currentColor，
-           所以换配色时图标自动跟着变，不再是"蓝界面里一颗绿心"。
-           不支持 mask 的老 WebView 走下面的 <image> 兜底。 -->
-      <view class="tab-ico" :style="icoStyle(it.icon)"></view>
-      <image class="tab-ico-png" :src="current === it.key ? it.iconOn : it.icon" mode="aspectFit" />
-      <text class="tab-txt">{{ it.text }}</text>
+    <view class="tab-track">
+      <!-- 选中态是一枚会滑动的胶囊（而不是原来固定在图标后面的圆点）：
+           滑动 + 顶部高光 + 同色柔光，切 tab 时能看出"它移动过去了"。 -->
+      <view class="tab-pill" :style="{ transform: 'translateX(' + activeIndex * 100 + '%)' }"></view>
+      <view
+        v-for="it in items"
+        :key="it.key"
+        class="tab-item glass-press"
+        :class="{ on: current === it.key }"
+        @click="go(it)"
+      >
+        <!-- 图标用 CSS mask 上色：形状取自原 PNG（单色+透明通道），颜色跟随 currentColor，
+             所以换配色时图标自动跟着变，不再是"蓝界面里一颗绿心"。
+             不支持 mask 的老 WebView 走下面的 <image> 兜底。 -->
+        <view class="tab-ico" :style="icoStyle(it.icon)"></view>
+        <image class="tab-ico-png" :src="current === it.key ? it.iconOn : it.icon" mode="aspectFit" />
+        <text class="tab-txt">{{ it.text }}</text>
+      </view>
     </view>
   </view>
 </template>
@@ -58,6 +63,13 @@ export default {
   data() {
     return { items: TABS }
   },
+  computed: {
+    /** 选中项下标：胶囊按它平移（找不到就停在第一格，不会飞出容器） */
+    activeIndex() {
+      const i = this.items.findIndex((t) => t.key === this.current)
+      return i < 0 ? 0 : i
+    },
+  },
   methods: {
     /** 图标 mask 样式：把 PNG 当遮罩，颜色交给 CSS 的 currentColor */
     icoStyle(src) {
@@ -80,9 +92,8 @@ export default {
   /* 收窄成居中的椭圆胶囊：左右各留 88rpx，不再是通栏长条 */
   left: 88rpx;
   right: 88rpx;
-  /* 安全区用 bottom 偏移而不是 padding：
-     112rpx 是定高，加 padding-bottom 会把图标+文字挤扁；
-     而且模板内联 :style 的优先级最高，之后再想用 CSS 改就改不回来。 */
+  /* 安全区用 bottom 偏移而不是 padding-bottom：
+     定高元素加 padding-bottom 会把图标+文字挤扁。 */
   bottom: calc(env(safe-area-inset-bottom, 0px) + 24rpx);
   z-index: var(--z-tabbar);
   height: 112rpx;
@@ -90,6 +101,9 @@ export default {
   --glass-shadow: 0 8rpx 28rpx rgba(0, 0, 0, 0.22);
   display: flex;
   align-items: center;
+  /* 内边距让滑动胶囊与胶囊边缘留出呼吸空间（box-sizing 让总高不变） */
+  box-sizing: border-box;
+  padding: 0 12rpx;
   /* 圆角也走令牌：不必依赖 .glass 与本文件的源码先后顺序 */
   --glass-radius: 999rpx;
   border-radius: 999rpx;
@@ -98,8 +112,34 @@ export default {
   --glass-bg-strong: var(--glass-bg-solid-strong);
 }
 
+/* 轨道：胶囊与三个 tab 项共用同一个定位上下文 */
+.tab-track {
+  position: relative;
+  flex: 1;
+  height: 100%;
+  display: flex;
+  align-items: center;
+}
+
+/* 滑动的选中胶囊：宽度 = 一格的宽度，用 translateX(下标 × 100%) 平移 */
+.tab-pill {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 33.3333%;
+  height: 80rpx;
+  margin-top: -40rpx;
+  border-radius: 999rpx;
+  background: var(--accent-soft);
+  /* 顶部一道高光（玻璃感）+ 同色柔光（选中感） */
+  box-shadow: inset 0 1rpx 0 var(--glass-highlight), 0 0 20rpx var(--accent-soft-2);
+  transition: transform 0.28s var(--ease);
+  pointer-events: none;
+}
+
 .tab-item {
   position: relative;
+  z-index: 1; /* 压在胶囊上面，否则文字会被胶囊底色盖住 */
   flex: 1;
   height: 100%;
   display: flex;
@@ -107,15 +147,14 @@ export default {
   align-items: center;
   justify-content: center;
   gap: 4rpx;
-}
-
-/* 图标：形状来自 mask，颜色来自 currentColor（未选中 --text-3 / 选中 --accent） */
-.tab-item {
   color: var(--text-3);
+  transition: color 0.2s var(--ease);
 }
 .tab-item.on {
   color: var(--accent);
 }
+
+/* 图标：形状来自 mask，颜色来自 currentColor（未选中 --text-3 / 选中 --accent） */
 .tab-ico {
   width: 40rpx;
   height: 40rpx;
@@ -126,7 +165,13 @@ export default {
   mask-repeat: no-repeat;
   -webkit-mask-position: center;
   mask-position: center;
+  transition: transform 0.24s var(--ease);
 }
+/* 选中项图标略放大：不用改 mask 尺寸，transform 走合成层不重排 */
+.tab-item.on .tab-ico {
+  transform: scale(1.12);
+}
+
 /* 兜底：不支持 mask 的老 WebView 用原 PNG（颜色固定，但不会看不见图标） */
 .tab-ico-png {
   display: none;
@@ -143,25 +188,23 @@ export default {
 }
 
 .tab-txt {
-  font-size: 22rpx;
+  font-size: 20rpx;
   line-height: 1;
   color: var(--text-3);
+  transition: color 0.2s var(--ease);
 }
-
 .tab-item.on .tab-txt {
   color: var(--accent-text);
+  font-size: 22rpx;
   font-weight: 600;
 }
 
-/* 选中项的光块：不用 filter（会额外开合成层）、不用 transparent 收尾（会插出灰边），
-   改用 accent-soft-2 作底色 + 外发光阴影，顺手叠一道顶部高光，更像"玻璃光块"。 */
-.tab-glow {
-  position: absolute;
-  width: 76rpx;
-  height: 76rpx;
-  border-radius: 50%;
-  background: var(--accent-soft-2);
-  box-shadow: 0 0 24rpx var(--accent-soft-2), inset 0 1rpx 0 var(--glass-highlight);
-  pointer-events: none;
+@media (prefers-reduced-motion: reduce) {
+  .tab-pill,
+  .tab-ico,
+  .tab-item,
+  .tab-txt {
+    transition: none;
+  }
 }
 </style>
