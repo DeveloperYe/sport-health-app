@@ -9,22 +9,8 @@
       <text class="page-name">饮食记录</text>
       <view class="back-ph"></view>
     </view>
-    <!-- 日期条 -->
-    <view class="date-bar">
-      <view
-        v-for="d in dateTabs"
-        :key="d.date"
-        class="date-item"
-        :class="{ active: date === d.date }"
-        @click="switchDate(d.date)"
-      >
-        {{ d.label }}
-      </view>
-    </view>
-
-    <!-- 快捷操作：把选中日期的前一天整套复制过来（大多数人吃得差不多） -->
+    <!-- 当日统计（复制前一天的功能已按要求去掉） -->
     <view class="quick-row">
-      <text class="quick-btn glass-btn-ghost" @click="copyPrevDay">复制{{ prevWord }}的记录</text>
       <text class="quick-info" v-if="summary.count">{{ summary.count }} 条 · 碳水 {{ summary.carb }}g · 蛋白 {{ summary.protein }}g</text>
     </view>
 
@@ -97,25 +83,6 @@
       <text class="hint">{{ bmrHint }}</text>
     </view>
 
-    <!-- 饮水 -->
-    <view class="card">
-      <view class="card-head">
-        <text class="card-title">饮水</text>
-        <text class="card-extra">{{ summary.water }} / {{ summary.waterGoal }} 杯 · {{ waterMl }} / {{ waterGoalMl }} ml</text>
-      </view>
-      <view class="cups">
-        <view
-          v-for="i in (summary.waterGoal || 8)"
-          :key="i"
-          class="cup"
-          :class="{ on: i <= summary.water }"
-          @click="setWater(i)"
-        >
-          💧
-        </view>
-      </view>
-    </view>
-
     <!-- 四个餐次 -->
     <view class="card" v-for="m in MEALS" :key="m.key">
       <view class="card-head">
@@ -138,6 +105,22 @@
       </view>
     </view>
 
+    <!-- 历史数据：最近 7 天（不含今天），替代原来的「昨天 / 前天」日期切换 -->
+    <view class="card">
+      <view class="card-head">
+        <text class="card-title">历史数据</text>
+        <text class="card-extra">最近 7 天</text>
+      </view>
+      <view v-if="!history.length" class="empty">还没有历史记录</view>
+      <view class="entry" v-for="h in history" :key="h.date">
+        <view class="entry-main">
+          <text class="entry-name">{{ h.label }}</text>
+          <text class="entry-sub">{{ h.count }} 条 · 碳 {{ h.carb }}g · 蛋白 {{ h.protein }}g</text>
+        </view>
+        <text class="entry-cal num">{{ h.intake }}</text>
+      </view>
+    </view>
+
     <!-- 添加浮层 -->
     <view class="mask" v-if="showAdd" @click="closeAdd">
       <view class="sheet" @click.stop>
@@ -156,6 +139,16 @@
             placeholder-class="ph"
             @input="doSearch"
           />
+          <!-- 昨天吃过的置顶并标「最近」（替代原来的「复制前一天记录」） -->
+          <template v-if="!keyword && recentFoods.length">
+            <text class="recent-head">最近（昨天吃过）</text>
+            <view class="result" v-for="f in recentFoods" :key="'r-' + f.name" @click="pickFood(f)">
+              <view class="result-main">
+                <text class="result-name">{{ f.name }}<text class="badge">最近</text></text>
+                <text class="result-sub">{{ f.calorie }} kcal / 100g · 碳{{ f.carb }} 蛋{{ f.protein }} 脂{{ f.fat }}</text>
+              </view>
+            </view>
+          </template>
           <scroll-view scroll-y class="result-list" v-if="results.length">
             <view class="result" v-for="f in results" :key="f.name" @click="pickFood(f)">
               <view class="result-main">
@@ -174,8 +167,12 @@
             v-model="dishName"
             placeholder="输入菜名，如 西红柿炒鸡蛋"
             placeholder-class="ph"
-            @input="dishResult = null"
+            @input="onDishInput"
           />
+          <!-- 搜索匹配：按输入给候选菜名，点了直接填进去 -->
+          <scroll-view scroll-x class="dish-cands" v-if="dishCandidates.length">
+            <view class="dish-cand" v-for="d in dishCandidates" :key="d" @click="pickDish(d)">{{ d }}</view>
+          </scroll-view>
           <view class="btn-mini" @click="doEstimate">估算</view>
           <view class="dish-box" v-if="dishResult">
             <text class="dish-line">
@@ -218,10 +215,9 @@
 </template>
 
 <script>
-import { MEALS, MEAL_MAP, getDayEntries, addEntry, updateEntry, removeEntry, summarizeByMeal, copyDay, setWater as saveWater } from '@/utils/diet-store.js'
-import { searchFoods, estimateDish, COMMON_FOODS } from '@/utils/nutrition.js'
+import { MEALS, MEAL_MAP, getDayEntries, addEntry, updateEntry, removeEntry, summarizeByMeal } from '@/utils/diet-store.js'
+import { searchFoods, estimateDish, searchDishes, COMMON_FOODS } from '@/utils/nutrition.js'
 import { macroToCalorie } from '@/utils/body-calc.js'
-import { getWaterPrefs } from '@/utils/water-store.js'
 import { dayCalories } from '@/utils/day-summary.js'
 import { today, dateOffset } from '@/utils/body-store.js'
 
@@ -263,48 +259,53 @@ export default {
       picked: null,
       dishName: '',
       dishResult: null,
+      dishCandidates: searchDishes('', 8),
       dishError: '',
       manual: { name: '', carb: '', protein: '', fat: '' },
       amount: '',
     }
   },
   computed: {
+    /** 最近 7 天（不含今天）的摄入摘要：替代原来的「昨天 / 前天」日期切换 */
+    history() {
+      const out = []
+      for (let i = 1; i <= 7; i++) {
+        const d = dateOffset(-i)
+        const c = dayCalories(d)
+        if (!c || !c.count) continue
+        const dt = parseDate(d)
+        const label =
+          i === 1 ? '昨天' : i === 2 ? '前天' : `${dt.getMonth() + 1}月${dt.getDate()}日 ${WEEK_NAMES[dt.getDay()]}`
+        out.push({
+          date: d,
+          label,
+          intake: Math.round(c.intake || 0),
+          count: c.count || 0,
+          carb: Math.round(c.carb || 0),
+          protein: Math.round(c.protein || 0),
+        })
+      }
+      return out
+    },
+    /** 昨天吃过的食物（换算成每 100g），在添加浮层里置顶并标「最近」 */
+    recentFoods() {
+      const list = getDayEntries(dateOffset(-1)) || []
+      const seen = Object.create(null)
+      const out = []
+      for (const e of list) {
+        const name = String((e && e.name) || '').trim()
+        const amt = Number((e && e.amount) || 0)
+        if (!name || seen[name] || !(amt > 0)) continue
+        seen[name] = true
+        const per = (v) => Math.round(((Number(v) || 0) / amt) * 100)
+        out.push({ name, calorie: per(e.calorie), carb: per(e.carb), protein: per(e.protein), fat: per(e.fat) })
+      }
+      return out.slice(0, 8)
+    },
     /** 杯子容量：与首页喝水卡共用同一份设置 */
     cupMl() {
       const p = getWaterPrefs()
       return Math.max(150, Math.min(500, Number(p.cupMl) || 250))
-    },
-    waterMl() {
-      return Math.round((Number(this.summary && this.summary.water) || 0) * this.cupMl)
-    },
-    waterGoalMl() {
-      return Math.round((Number(this.summary && this.summary.waterGoal) || 0) * this.cupMl)
-    },
-    dateTabs() {
-      return [
-        { date: today(), label: '今天' },
-        { date: dateOffset(-1), label: '昨天' },
-        { date: dateOffset(-2), label: '前天' },
-      ]
-    },
-    gapAbs() {
-      return Math.abs(Number(this.summary.gap) || 0)
-    },
-    /** 选中日期是「今天 / 昨天 / 前天」——所有"今天…"文案都走它，切日期时不再撒谎 */
-    dayWord() {
-      if (this.date === today()) return '今天'
-      if (this.date === dateOffset(-1)) return '昨天'
-      if (this.date === dateOffset(-2)) return '前天'
-      return '这天'
-    },
-    /** 选中日期的前一天：复制记录只能从这里来（否则在「昨天」页点复制＝自己复制自己） */
-    prevDate() {
-      const d = parseDate(this.date)
-      d.setDate(d.getDate() - 1)
-      return toDateStr(d)
-    },
-    prevWord() {
-      return this.date === dateOffset(-1) ? '前天' : '前一天'
     },
     headline() {
       const d = parseDate(this.date)
@@ -385,21 +386,6 @@ export default {
       this.summary = dayCalories(this.date)
       this.byMeal = summarizeByMeal(getDayEntries(this.date))
     },
-    switchDate(d) {
-      this.date = d
-      this.reload()
-    },
-    // 把选中日期前一天的整份记录复制过来（吃得差不多时省一大截操作）
-    // 注意来源按当前选中日期算，不是写死"昨天"——否则在「昨天」页点它会自己复制自己
-    copyPrevDay() {
-      const n = copyDay(this.prevDate, this.date)
-      if (!n) {
-        this.$toast({ title: `${this.prevWord}没有记录可复制`, icon: 'none' })
-        return
-      }
-      this.reload()
-      this.$toast({ title: `已从${this.prevWord}复制 ${n} 条`, icon: 'success' })
-    },
     // 点条目：改份量 / 换餐次 / 删除
     entryAction(e) {
       uni.showActionSheet({
@@ -453,12 +439,6 @@ export default {
     },
     mealCalorie(key) {
       return (this.byMeal[key] || []).reduce((a, e) => a + (Number(e.calorie) || 0), 0)
-    },
-    setWater(n) {
-      // 点同一杯等于取消到上一杯，点空杯等于填到该杯
-      const next = this.summary.water === n ? n - 1 : n
-      saveWater(this.date, next)
-      this.summary = dayCalories(this.date)
     },
     openAdd(meal) {
       this.addMeal = meal
@@ -604,6 +584,35 @@ export default {
   font-size: 24rpx;
   color: var(--accent-text);
   padding: 8rpx 20rpx;
+}
+.recent-head {
+  display: block;
+  margin: 14rpx 0 8rpx;
+  font-size: 22rpx;
+  color: $text-muted;
+}
+.badge {
+  margin-left: 10rpx;
+  padding: 2rpx 12rpx;
+  font-size: 18rpx;
+  color: var(--accent-text);
+  background: var(--accent-soft);
+  border-radius: 999rpx;
+}
+.dish-cands {
+  display: flex;
+  white-space: nowrap;
+  margin: 14rpx 0 6rpx;
+}
+.dish-cand {
+  display: inline-block;
+  margin-right: 12rpx;
+  padding: 10rpx 22rpx;
+  font-size: 24rpx;
+  color: var(--text-1);
+  background: var(--bg-card);
+  border: 1rpx solid $border-subtle;
+  border-radius: 999rpx;
 }
 .quick-info {
   font-size: 20rpx;

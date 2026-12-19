@@ -285,3 +285,25 @@ export const QUICK_EXERCISES = [
   { name: '篮球', met: 6.5 },
   { name: '羽毛球', met: 5.5 },
 ]
+
+/**
+ * 常见菜名候选：菜品估算页的「搜索匹配」用。
+ * estimateDish 靠拆食材估算，用户常常不确定菜名该怎么写（"番茄炒蛋"还是"西红柿炒鸡蛋"），
+ * 这里给一屏候选，点了直接填进去再估算。
+ */
+export const DISH_SUGGESTIONS = [
+  '西红柿炒鸡蛋', '番茄炒蛋', '宫保鸡丁', '红烧肉', '红烧排骨', '清炒时蔬', '蒜蓉青菜',
+  '番茄牛腩', '土豆炖牛肉', '麻婆豆腐', '鱼香肉丝', '回锅肉', '青椒肉丝', '糖醋里脊',
+  '清蒸鱼', '红烧鱼', '可乐鸡翅', '蛋炒饭', '扬州炒饭', '牛肉面', '阳春面', '水煮肉片',
+  '酸辣土豆丝', '干煸豆角', '地三鲜', '白灼虾', '清蒸虾', '凉拌黄瓜', '拍黄瓜', '紫菜蛋花汤',
+]
+
+/** 菜名模糊匹配：按包含关系 + 前缀优先排序 */
+export function searchDishes(keyword, limit = 8) {
+  const kw = String(keyword || '').trim()
+  if (!kw) return DISH_SUGGESTIONS.slice(0, limit)
+  const hit = DISH_SUGGESTIONS.filter((d) => d.includes(kw) || kw.includes(d))
+  // 前缀命中排前面
+  hit.sort((a, b) => (a.startsWith(kw) ? 0 : 1) - (b.startsWith(kw) ? 0 : 1))
+  return hit.slice(0, limit)
+}
