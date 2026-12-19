@@ -72,54 +72,6 @@
         </view>
         <text class="err-line" v-if="err.phone">{{ err.phone }}</text>
 
-        <!-- ② 安全验证（仅注册；离线出题、本地判定） -->
-        <view class="divider" v-if="isRegister"></view>
-        <view class="guard" v-if="isRegister">
-          <view class="guard-head">
-            <text class="guard-title">安全验证</text>
-            <text class="guard-badge" v-if="guardOk">已通过</text>
-          </view>
-
-          <!-- 本地出题是同步的，150ms 内不显示骨架，避免闪一下 -->
-          <view class="guard-skel" v-if="!guardLoaded"></view>
-
-          <view class="guard-body" v-else-if="!guardOk">
-            <view class="guard-qrow">
-              <text class="guard-q">{{ guard && guard.question }}</text>
-              <text class="guard-link" @click="refreshGuard">换一题</text>
-            </view>
-            <input
-              v-if="guard && guard.kind === 'arith'"
-              class="guard-inp num"
-              type="number"
-              maxlength="3"
-              :value="guardInput"
-              placeholder="填答案"
-              placeholder-class="ph"
-              @input="onGuardInput"
-              @confirm="submitGuard"
-            />
-            <view class="guard-opts" v-else>
-              <view
-                class="guard-opt num"
-                :class="{ picked: guardInput === String(i) }"
-                v-for="(opt, i) in (guard ? guard.options : [])"
-                :key="i"
-                @click="pickOption(i)"
-              >
-                {{ opt }}
-              </view>
-            </view>
-          </view>
-
-          <view class="guard-done" v-else @click="resetGuard">
-            <text class="guard-done-t">✓ 已通过验证</text>
-            <text class="guard-done-a">重新验证</text>
-          </view>
-
-          <text class="guard-msg" :class="guardTone" v-if="guardMsg">{{ guardMsg }}</text>
-        </view>
-
         <!-- ③ 密码 -->
         <view class="divider" v-if="isRegister"></view>
         <view class="row" :class="{ err: !!err.password }">
@@ -259,10 +211,8 @@ export default {
     }
     // 本机已有账号就默认「登录」，否则默认「注册」
     this.mode = this.accountTotal > 0 ? 'login' : 'register'
-    if (this.isRegister) this.newGuard(1)
   },
   onUnload() {
-    this.clearGuardTimer()
   },
   methods: {
     // ---------- 导航 ----------
@@ -280,8 +230,7 @@ export default {
       this.failText = ''
       this.form.password = ''
       this.form.confirm = ''
-      if (mode === 'register' && !this.guard) this.newGuard(1)
-    },
+      },
     toggleMode() {
       this.setMode(this.isRegister ? 'login' : 'register')
     },
@@ -454,13 +403,6 @@ export default {
       const pwdOk = this.validatePassword()
       const confirmOk = this.validateConfirm()
       if (!nameOk || !phoneOk || !pwdOk || !confirmOk) return
-      if (!this.guardOk) {
-        // 未通过人机验证时，把注意力引到验证模块（不弹 toast）
-        this.guardTone = 'warn'
-        this.guardMsg = '先完成上面的安全验证'
-        if (!this.guardLoaded) this.guardLoaded = true
-        return
-      }
       await this.runRegister()
     },
     async runRegister() {
