@@ -66,10 +66,9 @@ export default {
     },
     go(it) {
       if (!it || it.key === this.current) return
-      // 关键：**关掉切页动画**。App 端默认是 slide-in-right / pop-in，
-      // 切换时整屏滑动 + 新页面首帧还没渲染，看起来就像"闪一下 / 在加载资源"。
-      // animationType: 'none' + animationDuration: 0 让切换变成瞬切。
-      uni.reLaunch({ url: it.url, animationType: 'none', animationDuration: 0 })
+      // ⚠️ 不要给 reLaunch 传 animationType / animationDuration：uni.reLaunch **不支持**这两个参数
+      // （那是 navigateTo / redirectTo 的），真机上带上去会让新页面黑屏（test-102 用户反馈）。
+      uni.reLaunch({ url: it.url })
     },
   },
 }
