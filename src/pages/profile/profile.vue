@@ -188,6 +188,29 @@
 
     <splash-overlay v-if="splashOn" @done="splashOn = false" />
 
+    <!-- 演示账号专属：直接改三环的三个值，看三环各种状态 -->
+    <view class="card demo-card" v-if="isDemo">
+      <view class="card-head">
+        <text class="card-title">演示数据（测试账号）</text>
+        <text class="card-extra" @click="clearDemo">恢复真实数据</text>
+      </view>
+      <view class="demo-row">
+        <text class="demo-k">步数</text>
+        <slider class="demo-slider" :value="demo.steps" :min="0" :max="20000" :step="500" @change="onDemo('steps', $event)" />
+        <text class="demo-v num">{{ demo.steps }}</text>
+      </view>
+      <view class="demo-row">
+        <text class="demo-k">运动热量</text>
+        <slider class="demo-slider" :value="demo.exercise" :min="0" :max="600" :step="10" @change="onDemo('exercise', $event)" />
+        <text class="demo-v num">{{ demo.exercise }}</text>
+      </view>
+      <view class="demo-row">
+        <text class="demo-k">饮水</text>
+        <slider class="demo-slider" :value="demo.water" :min="0" :max="12" :step="1" @change="onDemo('water', $event)" />
+        <text class="demo-v num">{{ demo.water }}</text>
+      </view>
+      <text class="hint">拖动即可，回到健康页就能看到三环变化（只影响本机显示，不改传感器真值）。</text>
+    </view>
     <app-feedback />
 
     <app-tabbar current="profile" />  </view>
@@ -221,6 +244,7 @@ export default {
   data() {
     return {
       navKey: 'profile',
+      demo: { steps: 4000, exercise: 150, water: 4 },
       splashOn: shouldShowSplash(),
       themeOptions: THEME_OPTIONS,
       paletteKey: getPalette(),
@@ -240,6 +264,19 @@ export default {
     }
   },
   computed: {
+    /** 只有演示账号（手机号尾号 8088 / 用户名「演示账号」）才显示演示面板 */
+    isDemo() {
+      try {
+        // 云端会话（尾号 / 用户名）或本机账号（完整手机号）任一命中即可
+        const cs = cloudSession()
+        if (cs && (cs.phoneTail === '8088' || cs.username === '演示账号')) return true
+        const ls = getSession()
+        if (ls && ls.phone && String(ls.phone).slice(-4) === '8088') return true
+        return false
+      } catch (e) {
+        return false
+      }
+    },
     /** 同步状态一句话：没登录 / 未配置 / 上次成功时间 / 上次失败 */
     syncStateText() {
       if (!isApiConfigured()) return '仅本地'
@@ -310,6 +347,25 @@ export default {
     this.reload()
   },
   methods: {
+    /** 拖动滑块：写进本机覆盖值（健康页读它来画三环） */
+    onDemo(key, e) {
+      const v = e && e.detail && e.detail.value != null ? Number(e.detail.value) : Number(e)
+      this.demo = { ...this.demo, [key]: v }
+      try {
+        uni.setStorageSync('fh_demo_override', JSON.stringify(this.demo))
+      } catch (err) {
+        /* ignore */
+      }
+      this.$toast({ title: '已生效，回健康页看三环', icon: 'none' })
+    },
+    clearDemo() {
+      try {
+        uni.removeStorageSync('fh_demo_override')
+      } catch (e) {
+        /* ignore */
+      }
+      this.$toast({ title: '已恢复真实数据', icon: 'none' })
+    },
     // 切换白天/黑夜（mixin 提供 themeMode；setThemeMode 负责持久化 + 广播）
     /** 切换配色：写存储 + 立即注入（不用重进页面） */
     choosePalette(key) {
@@ -432,6 +488,31 @@ export default {
 </script>
 
 <style lang="scss" scoped>
+.demo-card {
+  margin: 20rpx 24rpx 0;
+}
+.demo-row {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  margin-top: 12rpx;
+}
+.demo-k {
+  width: 130rpx;
+  font-size: 24rpx;
+  color: $text-muted;
+}
+.demo-slider {
+  flex: 1;
+  margin: 0;
+}
+.demo-v {
+  width: 110rpx;
+  text-align: right;
+  font-size: 26rpx;
+  color: $text-main;
+}
+
 .page {
   min-height: 100vh;
   padding-top: calc(var(--status-bar-height) + 16rpx);

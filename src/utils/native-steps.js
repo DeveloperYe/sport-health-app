@@ -138,3 +138,19 @@ export function nativeTodayStepsWait(timeoutMs) {
     tick()
   })
 }
+
+/**
+ * 首次安装校准：把「今日步数」对齐到用户输入的值（系统计步/健康 App 显示的那个数）。
+ * @param {number} steps 用户输入的今日步数
+ * @returns {boolean} 是否成功（原生不可用或计步器还没读数时 false）
+ */
+export function nativeCalibrate(steps) {
+  const c = load()
+  if (!c) return false
+  nativeStepsEnsure()
+  try {
+    return !!c.calibrateToday(ctx, Math.max(0, Math.round(Number(steps) || 0)))
+  } catch (e) {
+    return false
+  }
+}

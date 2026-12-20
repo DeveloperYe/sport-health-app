@@ -175,6 +175,36 @@ public final class StepCounter implements SensorEventListener {
                 + ",\"err\":\"" + escape(sc.err) + "\"}";
     }
 
+    /**
+     * 首次安装校准：用户输入「系统计步 / 手机自带健康 App 显示的今日步数」，
+     * 我们把基线对齐过去 —— base = counter − 用户输入值。
+     *
+     * 为什么需要：系统计步器只给「开机以来的累计」，不告诉我们今天从哪开始；
+     * 首装时我们只能从安装那一刻起算（之前走的步数看不到）。
+     * 让用户报一次数就能一次校准准，之后靠零点闹钟滚动。
+     *
+     * @return 是否校准成功（计步器还没读数时返回 false）
+     */
+    public static boolean calibrateToday(Context ctx, int todaySteps) {
+        try {
+            StepCounter sc = get(ctx);
+            if (sc.counter < 0L) return false; // 还没有计步器读数，校准不了
+            long want = Math.max(0L, Math.min(DAILY_CAP, (long) todaySteps));
+            long base = sc.counter - want;
+            if (base < 0L) base = 0L;
+            sc.fBase = base;
+            sc.fOffset = 0L;
+            sc.fDate = todayStr();
+            sc.fLastRaw = sc.counter;
+            sc.fDetBase = sc.detTotal;
+            sc.ledgerToday = want; // 账本今日项也对齐，避免检测器那一路把今天拉回去
+            sc.persist(true);
+            return true;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
     /** 每天零点后由闹钟调用：促使状态滚动到新的一天（此时 counter 最接近零点值） */
     public static void rolloverNow(Context ctx) {
         try {

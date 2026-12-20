@@ -347,6 +347,18 @@
 
     <splash-overlay v-if="splashOn" @done="splashOn = false" />
 
+    <!-- 首次安装校准：系统计步只给"开机累计"，让用户报一次今日步数就能对齐 -->
+    <view class="calib-mask" v-if="showCalib" @click="skipCalib">
+      <view class="calib-card" @click.stop>
+        <text class="calib-title">校准今日步数</text>
+        <text class="calib-desc">系统计步器只记录"开机以来的总步数"，不会告诉我们今天从哪开始。{{ '\n' }}请看一下手机自带的计步/健康 App 显示的**今日步数**，填进来我们就能对齐。</text>
+        <input class="calib-inp" type="number" v-model="calibText" placeholder="例如 3500" placeholder-class="ph" />
+        <view class="calib-actions">
+          <view class="calib-btn ghost" @click="skipCalib">以后再说</view>
+          <view class="calib-btn primary" @click="confirmCalib">校准</view>
+        </view>
+      </view>
+    </view>
     <app-feedback />
 
     <app-tabbar current="health" />  </view>
@@ -361,6 +373,7 @@ import { PALETTES } from '@/utils/palette-presets.js'
 import PermissionsGate from '@/components/permissions-gate.vue'
 import { getTodayData, getTargets } from '@/utils/storage.js'
 import { getTodaySteps } from '@/utils/health.js'
+import { nativeCalibrate, nativeStepsAvailable } from '@/utils/native-steps.js'
 import { getWater, setWater } from '@/utils/diet-store.js'
 import { getReminderCfg, setReminderCfg, startWaterReminder, stopWaterReminder, ensureNotificationReady, sendTestNotification } from '@/utils/water-reminder.js'
 import { getBody, getGoals, saveGoals, today, getWeightLog, upsertWeight, saveBody } from '@/utils/body-store.js'
@@ -392,6 +405,8 @@ export default {
   data() {
     return {
       navKey: 'health',
+      showCalib: false, // 首次安装的步数校准框
+      calibText: '',
       splashOn: shouldShowSplash(),
       ringSize: 0,
       // 手指正落在哪个环上（null = 没碰 / 落在空隙）—— 中心显示跟随它
@@ -832,6 +847,7 @@ export default {
     },
   },
   onShow() {
+    this.maybeAskCalib()
     this.refresh()
     this.startTimer()
     this.recomputePlan()
@@ -1047,7 +1063,39 @@ export default {
     testWaterNotification() {
       sendTestNotification()
     },
-    async refresh() {
+    /** 首次安装（还没校准过）时问一次今日步数；只问一次，问过就不再弹 */
+  maybeAskCalib() {
+    try {
+      if (uni.getStorageSync('fh_step_calib_done')) return
+      if (!nativeStepsAvailable()) return // H5 / 原生不可用就不问
+      this.showCalib = true
+    } catch (e) {
+      /* ignore */
+    }
+  },
+  skipCalib() {
+    this.showCalib = false
+    try {
+      uni.setStorageSync('fh_step_calib_done', 1)
+    } catch (e) {
+      /* ignore */
+    }
+  },
+  confirmCalib() {
+    const n = Math.round(Number(this.calibText) || 0)
+    if (n < 0) return
+    const ok = nativeCalibrate(n)
+    this.showCalib = false
+    try {
+      uni.setStorageSync('fh_step_calib_done', 1)
+    } catch (e) {
+      /* ignore */
+    }
+    this.$toast({ title: ok ? `已校准为 ${n} 步` : '计步器还没就绪，稍后再试', icon: 'none' })
+    if (ok) this.refresh()
+  },
+
+  async refresh() {
       const todayStr = today()
       const targets = getTargets() || {}
       const goals = getGoals()
@@ -1065,6 +1113,11 @@ export default {
         steps = 0
       }
       if (!steps) steps = Number((getTodayData() || {}).steps) || 0
+      // 演示账号的覆盖值：只有「我的 → 演示数据」面板写过才有（用来直接看三环各种状态）
+      const demo = this.demoOverride()
+      if (demo) {
+        if (demo.steps != null) steps = Number(demo.steps) || 0
+      }
       this.steps = steps
       // 近 7 天看板：与三环同源但按天读（getDailyByDate），目标值取上面刚读到的 targets
       this.loadWeek()
@@ -1074,6 +1127,10 @@ export default {
       this.exercise = sum.exercise.total
       this.burned = sum.tdee
       this.water = getWater(todayStr)
+      if (demo) {
+        if (demo.exercise != null) this.exercise = Number(demo.exercise) || 0
+        if (demo.water != null) this.water = Number(demo.water) || 0
+      }
       // 运动分钟数参与补水计算（运动越多目标越高）
       this.exerciseMin = Math.round(Number((sum.exercise && sum.exercise.minutes) || 0))
       this.recomputePlan()
@@ -1224,6 +1281,74 @@ export default {
 </script>
 
 <style lang="scss" scoped>
+.calib-mask {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  z-index: 1200;
+  background: rgba(16, 24, 40, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 48rpx;
+}
+.calib-card {
+  width: 100%;
+  max-width: 560rpx;
+  padding: 36rpx 32rpx 28rpx;
+  border-radius: var(--radius-card);
+  background: var(--bg-card);
+  box-shadow: var(--edge-top), var(--shadow-card);
+}
+.calib-title {
+  display: block;
+  font-size: 32rpx;
+  font-weight: 700;
+  color: $text-main;
+}
+.calib-desc {
+  display: block;
+  margin-top: 12rpx;
+  font-size: 24rpx;
+  line-height: 1.6;
+  color: $text-muted;
+  white-space: pre-wrap;
+}
+.calib-inp {
+  margin-top: 20rpx;
+  height: 84rpx;
+  padding: 0 24rpx;
+  border-radius: var(--radius-ctl);
+  background: var(--bg-card-2);
+  border: 1rpx solid $border-subtle;
+  font-size: 30rpx;
+  color: $text-main;
+}
+.calib-actions {
+  display: flex;
+  gap: 20rpx;
+  margin-top: 28rpx;
+}
+.calib-btn {
+  flex: 1;
+  height: 80rpx;
+  line-height: 80rpx;
+  text-align: center;
+  border-radius: 999rpx;
+  font-size: 28rpx;
+}
+.calib-btn.ghost {
+  color: $text-muted;
+  background: var(--bg-card-2);
+}
+.calib-btn.primary {
+  color: var(--on-accent);
+  background: var(--accent);
+  font-weight: 700;
+}
+
 .page {
   min-height: 100vh;
   padding: calc(var(--status-bar-height) + 24rpx) 24rpx 220rpx;
