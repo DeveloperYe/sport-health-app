@@ -6,6 +6,22 @@
     @touchstart="onSwipeStart"
     @touchend="onSwipeEnd"
   >
+    <!-- 实验功能：页面常驻（页面栈）+ 主题诊断。放在**页面最顶部**，避免被底部 tabbar 挡住找不到 -->
+    <view class="card">
+      <view class="card-head">
+        <text class="card-title">实验功能</text>
+      </view>
+      <view class="demo-row" @click="toggleStack">
+        <text class="demo-k">页面常驻</text>
+        <text class="demo-v">{{ stackOn ? '已开启' : '已关闭' }}</text>
+      </view>
+      <text class="hint">开启后三个主页面常驻内存，切换不再重建（可消除切页白屏）；关闭则恢复原来的切换方式。</text>
+      <view class="demo-row">
+        <text class="demo-k">主题诊断</text>
+        <text class="demo-v">{{ themeDiag }}</text>
+      </view>
+      <text class="hint">「主题诊断」显示 模式 / 当前主题。若选了「跟随系统」但这里不跟着变，把这一行发我。</text>
+    </view>
     <!-- 顶部合并卡：账号（三态判定在 auth-guard 的 accountCardState，模板不写判断）+ 身体信息 -->
     <view class="card">
       <view class="acard" v-if="accountCard">
@@ -211,17 +227,6 @@
       </view>
       <text class="hint">拖动即可，回到健康页就能看到三环变化（只影响本机显示，不改传感器真值）。</text>
     </view>
-    <!-- 实验功能：页面常驻（页面栈）。默认关；H5 上验证过会把页面弄丢，所以不默认开 -->
-    <view class="card">
-      <view class="card-head">
-        <text class="card-title">实验功能</text>
-      </view>
-      <view class="demo-row" @click="toggleStack">
-        <text class="demo-k">页面常驻</text>
-        <text class="demo-v">{{ stackOn ? '已开启' : '已关闭' }}</text>
-      </view>
-      <text class="hint">开启后三个主页面常驻内存，切换不再重建（可消除切页白屏）；关闭则恢复原来的切换方式。</text>
-    </view>
     <app-feedback />
 
     <app-tabbar current="profile" />  </view>
@@ -277,6 +282,14 @@ export default {
   },
   computed: {
     /** 只有演示账号（手机号尾号 8088 / 用户名「演示账号」）才显示演示面板 */
+    /** 主题诊断：模式 / 当前主题 / 系统实际深浅（用户反馈"跟随系统还是没做好"，用这行定位） */
+    themeDiag() {
+      try {
+        return `${this.themeMode} / ${this.theme}`
+      } catch (e) {
+        return '-'
+      }
+    },
     isDemo() {
       try {
         // 云端会话（尾号 / 用户名）或本机账号（完整手机号）任一命中即可

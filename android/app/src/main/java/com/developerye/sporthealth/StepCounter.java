@@ -107,7 +107,10 @@ public final class StepCounter implements SensorEventListener {
             fBase = sp.getLong(K_BASE, -1L);
             fLastRaw = sp.getLong(K_LAST, -1L);
             fDetBase = sp.getLong(K_DET_BASE, 0L);
-            fOffset = sp.getLong(K_OFFSET, 0L);
+            // ⚠️ 不再采信历史 offset：老版本（test-116 之前）会把"开机累计"累加进 offset，
+            // 那份脏值留在 SharedPreferences 里会让今日步数一进来就多出几万（用户实测七万多）。
+            // 现在彻底不用 offset，直接归零。
+            fOffset = 0L;
             detTotal = sp.getLong(K_DET_TOTAL, 0L);
             ledgerToday = readLedgerToday(sp.getString(K_LEDGER, ""), todayStr());
         } catch (Throwable t) {
@@ -373,7 +376,8 @@ public final class StepCounter implements SensorEventListener {
 
         if (counter < 0L && detTotal <= 0L) return -1L;
 
-        long cDelta = fOffset;
+        // 不再叠加 offset（见构造器里的说明）
+        long cDelta = 0L;
         if (counter >= 0L && counter >= fBase) cDelta += counter - fBase;
         long dDelta = Math.max(0L, ledgerToday);
 

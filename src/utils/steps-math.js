@@ -123,7 +123,8 @@ export function resolveTodaySteps(rec, cur, today) {
   const nextRec = { date: today, base, detBase, lastRaw, offset }
   if (counter < 0 && det <= 0) return { rec: nextRec, steps: -1 }
 
-  const cDelta = offset + (counter >= base ? counter - base : 0)
+  // ⚠️ 不再叠加 offset：老版本累加的脏值会让今日步数一进来就多出几万
+  const cDelta = counter >= base ? counter - base : 0
   const dDelta = det >= detBase ? det - detBase : 0
   // 交叉校验：计步器算出来的比检测器多 3 倍以上 → 几乎一定是基线错乱
   // （检测器只会漏计，不会虚高）。取检测器，别把几万步的假数字显示出去。
