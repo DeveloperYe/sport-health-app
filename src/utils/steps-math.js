@@ -82,7 +82,10 @@ export function resolveTodaySteps(rec, cur, today) {
           ? prev.base
           : null
     const gap = prev && prev.date ? daysBetween(prev.date, today) : 999
-    if (prevLast === null || prevLast < 0) base = 0
+    // 首装：**从此刻起算**，不把「开机以来的累计」算成今天。
+    // 原来 base = 0 → 今日 = 开机累计；手机开机几周就是几十万步（用户反馈"步数取到几十万"）。
+    // 首装当天靠检测器（带时间戳）从安装那一刻开始记，不会是 0。
+    if (prevLast === null || prevLast < 0) base = counter >= 0 ? counter : 0
     else if (counter < 0) base = prevLast
     else if (gap > 1) base = counter
     else base = Math.min(prevLast, counter)
@@ -114,7 +117,9 @@ export function resolveTodaySteps(rec, cur, today) {
 
   const cDelta = offset + (counter >= base ? counter - base : 0)
   const dDelta = det >= detBase ? det - detBase : 0
-  return { rec: nextRec, steps: Math.max(cDelta, dDelta) }
+  // 单日上限：基线错乱时宁可截断，也不要把「开机累计」当成今天（用户反馈几十万步）
+  const steps = Math.min(DAILY_CAP, Math.max(cDelta, dDelta))
+  return { rec: nextRec, steps }
 }
 
 /** 'YYYY-MM-DD' 相差天数；解析失败返回 1（按"隔一天"最保守） */
@@ -128,6 +133,9 @@ export function daysBetween(from, to) {
   const days = Math.round((b - a) / 86400000)
   return days < 0 ? 1 : days
 }
+
+/** 单日步数上限：正常一天到不了 8 万，超过就说明基线错了，宁可截断也别显示几十万 */
+export const DAILY_CAP = 80000
 
 /** 计步器"新鲜"窗口：这么久之内还收到过 counter 事件，就认为它没冻结 */
 export const COUNTER_FRESH_MS = 20000

@@ -12,10 +12,13 @@ test('daysBetween：相邻两天 / 跨多天 / 异常输入', () => {
   assert.equal(daysBetween(D2, D1), 1) // 回退也按 1 处理
 })
 
-test('首装：无记录 → 开机累计全额算今天', () => {
+test('首装：无记录 → 从此刻起算（不把开机累计算成今天，否则会显示几十万）', () => {
   const r = resolveTodaySteps(null, { counter: 3500, det: 40 }, D2)
-  assert.equal(r.rec.base, 0)
-  assert.equal(r.steps, 3500)
+  assert.equal(r.rec.base, 3500, '基线 = 当前读数')
+  assert.equal(r.steps, 0, '安装前已经发生的读数全部作为基线，今天从 0 开始')
+  // 装好之后走了一段：两路增量都算今天
+  const r2 = resolveTodaySteps(r.rec, { counter: 3560, det: 100 }, D2)
+  assert.equal(r2.steps, 60, 'counter 增量 60 / 检测器增量 60')
 })
 
 test('正常跨天：base = 昨日末值，今日只算增量', () => {

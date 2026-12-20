@@ -50,6 +50,10 @@ public final class StepCounter implements SensorEventListener {
     private static final String K_DET_TOTAL = "detTotal";
     private static final String K_OFFSET = "offset";
     private static final String K_LAST_KNOWN = "lastKnown";
+    /** 按天账本（检测器事件带时间戳，逐天累加）：{"2026-12-19":1234,...}，只留最近 14 天 */
+    private static final String K_LEDGER = "ledger";
+    /** 单日步数上限：正常一天到不了 8 万，超过说明基线错乱 */
+    private static final long DAILY_CAP = 80000L;
 
     private static final long PERSIST_GAP_MS = 3000L;
 
@@ -69,6 +73,8 @@ public final class StepCounter implements SensorEventListener {
     private volatile long counterEvents = 0L;
     private volatile long detEvents = 0L;
     /** 最近一次收到 counter / detector 事件的时间戳（ms），0 = 还没收到过 */
+    /** 今日检测器事件数（账本里的今日项，内存镜像） */
+    private volatile long ledgerToday = 0L;
     private volatile long lastCounterAt = 0L;
     private volatile long lastDetAt = 0L;
     /** 计步器"新鲜"窗口：这么久内还收到过 counter 事件就认为它没冻结 */
@@ -101,6 +107,7 @@ public final class StepCounter implements SensorEventListener {
             fDetBase = sp.getLong(K_DET_BASE, 0L);
             fOffset = sp.getLong(K_OFFSET, 0L);
             detTotal = sp.getLong(K_DET_TOTAL, 0L);
+            ledgerToday = readLedgerToday(sp.getString(K_LEDGER, ""), todayStr());
         } catch (Throwable t) {
             err = "load:" + t;
         }
@@ -159,6 +166,7 @@ public final class StepCounter implements SensorEventListener {
                 + ",\"base\":" + sc.fBase
                 + ",\"lastRaw\":" + sc.fLastRaw
                 + ",\"offset\":" + sc.fOffset
+                + ",\"ledgerToday\":" + sc.ledgerToday
                 + ",\"counterAgeMs\":" + (sc.lastCounterAt > 0L ? (System.currentTimeMillis() - sc.lastCounterAt) : -1L)
                 + ",\"detAgeMs\":" + (sc.lastDetAt > 0L ? (System.currentTimeMillis() - sc.lastDetAt) : -1L)
                 + ",\"date\":\"" + escape(sc.fDate) + "\""
@@ -247,6 +255,7 @@ public final class StepCounter implements SensorEventListener {
             } else if (type == Sensor.TYPE_STEP_DETECTOR) {
                 detEvents++;
                 detTotal++;
+                ledgerToday++;
                 lastDetAt = System.currentTimeMillis();
                 maybePersist(false);
             }
@@ -285,7 +294,10 @@ public final class StepCounter implements SensorEventListener {
         if (newDay) {
             long base;
             if (fLastRaw < 0L) {
-                base = 0L; // 首装：开机累计全额算今天
+                // 首装：**从此刻起算**，不把开机累计算成今天（否则开机几周就是几十万步）。
+                // 首装当天的步数由检测器账本从安装那一刻开始记。
+                base = counter >= 0L ? counter : 0L;
+                ledgerToday = 0L;
             } else if (counter < 0L) {
                 base = fLastRaw; // 传感器暂无值：沿用上次末值
             } else if (daysBetween(fDate, today) > 1) {
@@ -293,6 +305,10 @@ public final class StepCounter implements SensorEventListener {
             } else {
                 base = Math.min(fLastRaw, counter); // 隔一天（含手机重启）
             }
+            // 结算昨天：账本里记的是检测器逐天累加的结果，跨天时落盘保留，
+            // 这样"隔几天没开 App"也能看到每一天各自的步数（不会全挤到今天）。
+            settleLedger(fDate, today, ledgerToday);
+            ledgerToday = 0L;
             fBase = base;
             fDate = today;
             fDetBase = detTotal;
@@ -319,7 +335,7 @@ public final class StepCounter implements SensorEventListener {
 
         long cDelta = fOffset;
         if (counter >= 0L && counter >= fBase) cDelta += counter - fBase;
-        long dDelta = detTotal >= fDetBase ? detTotal - fDetBase : 0L;
+        long dDelta = Math.max(0L, ledgerToday);
 
         // 两路融合（规则与 utils/steps-math.js 的 fuseSteps 一致）：
         //   · 计步器新鲜（20s 内还收到过 counter 事件）→ 只信计步器
@@ -329,7 +345,8 @@ public final class StepCounter implements SensorEventListener {
         boolean fresh = lastCounterAt > 0L && (now - lastCounterAt) <= COUNTER_FRESH_MS;
         if (counter < 0L) return dDelta;          // 计步器完全不可用
         if (dDelta < 0L) return cDelta;           // 检测器不可用（理论上不会发生）
-        return fresh ? cDelta : Math.max(cDelta, dDelta);
+        long out = fresh ? cDelta : Math.max(cDelta, dDelta);
+        return Math.min(DAILY_CAP, out);
     }
 
     private void maybePersist(boolean force) {
@@ -347,7 +364,8 @@ public final class StepCounter implements SensorEventListener {
                     .putLong(K_LAST, fLastRaw)
                     .putLong(K_DET_BASE, fDetBase)
                     .putLong(K_DET_TOTAL, detTotal)
-                    .putLong(K_OFFSET, fOffset);
+                    .putLong(K_OFFSET, fOffset)
+                    .putString(K_LEDGER, ledgerJson());
             if (sync) e.commit();
             else e.apply();
         } catch (Throwable t) {
@@ -377,6 +395,75 @@ public final class StepCounter implements SensorEventListener {
             return days < 0L ? 1L : days;
         } catch (Throwable t) {
             return 1L;
+        }
+    }
+
+    /** 从账本 JSON 里取某天的值（没有就 0）；解析失败一律当 0，绝不抛 */
+    private static long readLedgerToday(String json, String date) {
+      try {
+        if (json == null || json.length() < 3 || date == null) return 0L;
+        String key = "\"" + date + "\":";
+        int i = json.indexOf(key);
+        if (i < 0) return 0L;
+        int j = i + key.length();
+        int k = j;
+        while (k < json.length() && (Character.isDigit(json.charAt(k)))) k++;
+        if (k == j) return 0L;
+        return Long.parseLong(json.substring(j, k));
+      } catch (Throwable t) {
+        return 0L;
+      }
+    }
+
+    /** 把某天的值写进账本（保留最近 14 天）；date 为空表示只做清理 */
+    private void settleLedger(String date, String today, long steps) {
+        try {
+            String raw = sp.getString(K_LEDGER, "");
+            StringBuilder sb = new StringBuilder("{");
+            boolean first = true;
+            if (raw != null && raw.length() > 2) {
+                String body = raw.substring(1, raw.length() - 1);
+                String[] parts = body.split(",");
+                for (String p : parts) {
+                    if (p == null || p.length() < 3) continue;
+                    int c = p.indexOf(':');
+                    if (c < 0) continue;
+                    String d = p.substring(0, c).replace("\"", "").trim();
+                    if (d.length() != 10) continue;
+                    if (daysBetween(d, today) > 14) continue; // 过期丢弃
+                    if (!first) sb.append(',');
+                    sb.append(p.trim());
+                    first = false;
+                }
+            }
+            if (date != null && date.length() == 10 && steps > 0L) {
+                if (!first) sb.append(',');
+                sb.append('"').append(date).append("\":").append(steps);
+            }
+            sb.append('}');
+            sp.edit().putString(K_LEDGER, sb.toString()).apply();
+        } catch (Throwable t) {
+            // 账本写不进去不影响主流程
+        }
+    }
+
+    /** 账本 JSON（含今日项），用于落盘 */
+    private String ledgerJson() {
+        try {
+            String raw = sp.getString(K_LEDGER, "");
+            String today = todayStr();
+            StringBuilder sb = new StringBuilder();
+            if (raw != null && raw.length() > 2) {
+                String body = raw.substring(1, raw.length() - 1).trim();
+                if (body.length() > 0) sb.append(body);
+            }
+            if (ledgerToday > 0L) {
+                if (sb.length() > 0) sb.append(',');
+                sb.append('"').append(today).append("\":").append(ledgerToday);
+            }
+            return "{" + sb + "}";
+        } catch (Throwable t) {
+            return "{}";
         }
     }
 

@@ -31,7 +31,8 @@ test('没重启时行为不变（counter 正常递增）', () => {
   assert.equal(r.rec.base, 5000)
 })
 
-test('首装（没有历史）仍按开机累计全额算今天', () => {
+test('首装（没有历史）从此刻起算，不再把开机累计算成今天', () => {
   const r = resolveTodaySteps(null, { counter: 1234, det: 0 }, '2026-12-20')
-  assert.equal(r.steps, 1234)
+  assert.equal(r.steps, 0)
+  assert.equal(r.rec.base, 1234)
 })
