@@ -291,9 +291,15 @@ public final class StepCounter implements SensorEventListener {
             fLastRaw = counter >= 0L ? counter : fLastRaw;
             persist(true);
         } else {
-            // 同一天：手机重启（counter 归零）要把重启前的量补回来
+            // 同一天：手机重启（counter 归零）。
+            // ⚠️ 只能补「重启前**今天**已经走的部分」= fLastRaw − fBase，并把 fBase 归零
+            //   （重启后 counter 从 0 重新累计）。
+            //   原来写 fOffset += fLastRaw（把开机以来的累计值整个当成今天的），
+            //   而下面还有 counter >= fBase 的守卫（重启后 counter 远小于 fBase），
+            //   于是 cDelta = fOffset = 开机累计值 —— 比真实值多出 fBase（实测能虚增几千步）。
             if (counter >= 0L && fLastRaw >= 0L && counter < fLastRaw) {
-                fOffset += fLastRaw;
+                if (fLastRaw > fBase) fOffset += (fLastRaw - fBase);
+                fBase = 0L;
             }
             if (counter >= 0L) fLastRaw = counter;
             // 检测器计数跨进程已续上；若仍回退（系统清零）则重设基线

@@ -94,8 +94,16 @@ export function resolveTodaySteps(rec, cur, today) {
     detBase = typeof prev.detBase === 'number' ? prev.detBase : 0
     lastRaw = typeof prev.lastRaw === 'number' ? prev.lastRaw : base
     offset = typeof prev.offset === 'number' ? prev.offset : 0
-    // 同一天内手机重启：counter 归零，把重启前的量补回来
-    if (counter >= 0 && lastRaw >= 0 && counter < lastRaw) offset += lastRaw
+    // 同一天内手机重启：counter 归零。
+    // ⚠️ 只能补「重启前**今天**已经走的部分」= lastRaw − base，并把 base 归零
+    //   （重启后 counter 从 0 重新累计）。
+    //   原来写的是 offset += lastRaw（把**开机以来的累计值**整个当成今天的），
+    //   而后面还有 counter >= base 的守卫（重启后 counter 远小于 base），
+    //   于是 cDelta = offset = 开机累计值 —— 比真实值多出 base（实测能虚增几千步）。
+    if (counter >= 0 && lastRaw >= 0 && counter < lastRaw) {
+      if (lastRaw > base) offset += lastRaw - base
+      base = 0
+    }
     if (counter >= 0) lastRaw = counter
     // 检测器计数回退（进程/系统清零）→ 重设基线
     if (det < detBase) detBase = det
