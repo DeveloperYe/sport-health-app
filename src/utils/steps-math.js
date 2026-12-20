@@ -128,3 +128,36 @@ export function daysBetween(from, to) {
   const days = Math.round((b - a) / 86400000)
   return days < 0 ? 1 : days
 }
+
+/** 计步器"新鲜"窗口：这么久之内还收到过 counter 事件，就认为它没冻结 */
+export const COUNTER_FRESH_MS = 20000
+
+/**
+ * 两路传感器融合（替代原来的无条件 max）。
+ *
+ * 原来：今日 = max(计步器增量, 检测器增量)
+ *   问题：检测器会**虚增**（有些机型把非走路的摆动也当成一步），
+ *   只要它比计步器高就一直取它 → 系统性偏高。
+ *
+ * 现在：看计步器新不新鲜
+ *   · 新鲜（20s 内还收到过 counter 事件）→ **只信计步器**
+ *     （硬件累计值最准；检测器只用来判断"人是不是在走"，不参与取值）
+ *   · 冻结 / 未知（息屏后很多机型不再投递事件）→ 用检测器补上，取 max
+ *
+ * @param {{cDelta:number, dDelta:number, counterAgeMs:number}} p
+ *   cDelta / dDelta：两路今日增量；<0 表示该路不可用
+ *   counterAgeMs：距上一次收到 counter 事件的毫秒数；负数/非数字表示未知
+ * @returns {number} 今日步数；两路都不可用返回 -1
+ */
+export function fuseSteps(p = {}) {
+  const c = Number(p.cDelta)
+  const d = Number(p.dDelta)
+  const cOk = Number.isFinite(c) && c >= 0
+  const dOk = Number.isFinite(d) && d >= 0
+  if (!cOk && !dOk) return -1
+  if (!cOk) return d
+  if (!dOk) return c
+  const age = Number(p.counterAgeMs)
+  const fresh = Number.isFinite(age) && age >= 0 && age <= COUNTER_FRESH_MS
+  return fresh ? c : Math.max(c, d)
+}

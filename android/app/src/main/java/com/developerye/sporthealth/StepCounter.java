@@ -68,6 +68,11 @@ public final class StepCounter implements SensorEventListener {
     private volatile long detTotal = 0L;
     private volatile long counterEvents = 0L;
     private volatile long detEvents = 0L;
+    /** 最近一次收到 counter / detector 事件的时间戳（ms），0 = 还没收到过 */
+    private volatile long lastCounterAt = 0L;
+    private volatile long lastDetAt = 0L;
+    /** 计步器"新鲜"窗口：这么久内还收到过 counter 事件就认为它没冻结 */
+    private static final long COUNTER_FRESH_MS = 20000L;
     private volatile boolean registered = false;
     private volatile String err = "";
 
@@ -154,6 +159,8 @@ public final class StepCounter implements SensorEventListener {
                 + ",\"base\":" + sc.fBase
                 + ",\"lastRaw\":" + sc.fLastRaw
                 + ",\"offset\":" + sc.fOffset
+                + ",\"counterAgeMs\":" + (sc.lastCounterAt > 0L ? (System.currentTimeMillis() - sc.lastCounterAt) : -1L)
+                + ",\"detAgeMs\":" + (sc.lastDetAt > 0L ? (System.currentTimeMillis() - sc.lastDetAt) : -1L)
                 + ",\"date\":\"" + escape(sc.fDate) + "\""
                 + ",\"err\":\"" + escape(sc.err) + "\"}";
     }
@@ -234,11 +241,13 @@ public final class StepCounter implements SensorEventListener {
                 long v = (long) event.values[0];
                 if (v >= 0L) {
                     counter = v;
+                    lastCounterAt = System.currentTimeMillis();
                     maybePersist(false);
                 }
             } else if (type == Sensor.TYPE_STEP_DETECTOR) {
                 detEvents++;
                 detTotal++;
+                lastDetAt = System.currentTimeMillis();
                 maybePersist(false);
             }
         } catch (Throwable t) {
@@ -311,7 +320,16 @@ public final class StepCounter implements SensorEventListener {
         long cDelta = fOffset;
         if (counter >= 0L && counter >= fBase) cDelta += counter - fBase;
         long dDelta = detTotal >= fDetBase ? detTotal - fDetBase : 0L;
-        return Math.max(cDelta, dDelta);
+
+        // 两路融合（规则与 utils/steps-math.js 的 fuseSteps 一致）：
+        //   · 计步器新鲜（20s 内还收到过 counter 事件）→ 只信计步器
+        //     （硬件累计最准；检测器会虚增，不能无脑取 max）
+        //   · 冻结 / 从没收到过事件 → 用检测器补上
+        long now = System.currentTimeMillis();
+        boolean fresh = lastCounterAt > 0L && (now - lastCounterAt) <= COUNTER_FRESH_MS;
+        if (counter < 0L) return dDelta;          // 计步器完全不可用
+        if (dDelta < 0L) return cDelta;           // 检测器不可用（理论上不会发生）
+        return fresh ? cDelta : Math.max(cDelta, dDelta);
     }
 
     private void maybePersist(boolean force) {
