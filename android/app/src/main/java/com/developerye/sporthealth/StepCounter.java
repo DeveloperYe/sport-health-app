@@ -328,7 +328,12 @@ public final class StepCounter implements SensorEventListener {
                     fBase = counter;
                     fOffset = 0L;
                 } else {
-                    return lastKnown >= 0L ? lastKnown : 0L; // 陈旧读数：沿用上次值
+                    // 陈旧读数：沿用上次落盘的值（不能动基线，也不能把这次读数算进去）
+                    try {
+                        return sp.getLong(K_LAST_KNOWN, 0L);
+                    } catch (Throwable t) {
+                        return 0L;
+                    }
                 }
             }
             if (counter >= 0L) fLastRaw = counter;
