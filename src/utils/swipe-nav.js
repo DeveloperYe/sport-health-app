@@ -52,7 +52,7 @@ export const swipeNavMixin = {
       if (idx < 0) return
       const next = dx < 0 ? idx + 1 : idx - 1 // 左滑 → 下一页
       if (next < 0 || next >= ORDER.length) return
-      // 先播退场动画，再切页；新页面在 onShow 里按记下的方向播进场动画
+      // 先播退场动画，再切页；新页面按记下的方向播进场动画
       const dir = dx < 0 ? 'next' : 'prev'
       markDirection(dir)
       playOut(this, dir).then(() => {

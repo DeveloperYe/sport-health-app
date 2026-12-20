@@ -30,6 +30,10 @@ export function createApp() {
     onShow() {
       playIn(this)
     },
+    // onShow 时新页面的 DOM 可能还没挂上；onReady 再试一次（方向不会被提前消费）
+    onReady() {
+      playIn(this)
+    },
   })
   // 启动即应用主题（跟随系统 / 白天 / 黑夜）
   initTheme()
