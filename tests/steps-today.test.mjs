@@ -46,13 +46,12 @@ test('★ 隔了 5 天没开 App：绝不把 5 天算成今天', () => {
   assert.equal(r.steps, 0)
 })
 
-test('同一天内手机重启：offset 只补「重启前今天走的部分」（lastRaw − base），基线归零', () => {
+test('同一天内手机重启：基线重设为当前读数，不累加 offset', () => {
   const rec = { date: D2, base: 1000, detBase: 0, lastRaw: 5000, offset: 0 }
   const r = resolveTodaySteps(rec, { counter: 200, det: 10 }, D2)
-  // 重启前今天已走 5000 − 1000 = 4000；重启后 counter 从 0 重新累计到 200
-  assert.equal(r.rec.offset, 4000, 'offset 只补今天的部分，不是整个开机累计值')
-  assert.equal(r.rec.base, 0, '重启后基线归零')
-  assert.equal(r.steps, 4200, '4000（重启前）+ 200（重启后）')
+  assert.equal(r.rec.base, 200, '基线重设')
+  assert.equal(r.rec.offset, 0, 'offset 归零')
+  assert.equal(r.steps, 10, '只认检测器从重启后记到的 10 步')
 })
 
 test('同一天正常增长：counterDelta 与 detDelta 取大', () => {

@@ -54,6 +54,8 @@ public final class StepCounter implements SensorEventListener {
     private static final String K_LEDGER = "ledger";
     /** 单日步数上限：正常一天到不了 8 万，超过说明基线错乱 */
     private static final long DAILY_CAP = 80000L;
+    /** 读数回退到这么小才认为是「手机重启」（开机后计步器从 0 开始） */
+    private static final long REBOOT_MAX = 3000L;
 
     private static final long PERSIST_GAP_MS = 3000L;
 
@@ -316,15 +318,18 @@ public final class StepCounter implements SensorEventListener {
             fLastRaw = counter >= 0L ? counter : fLastRaw;
             persist(true);
         } else {
-            // 同一天：手机重启（counter 归零）。
-            // ⚠️ 只能补「重启前**今天**已经走的部分」= fLastRaw − fBase，并把 fBase 归零
-            //   （重启后 counter 从 0 重新累计）。
-            //   原来写 fOffset += fLastRaw（把开机以来的累计值整个当成今天的），
-            //   而下面还有 counter >= fBase 的守卫（重启后 counter 远小于 fBase），
-            //   于是 cDelta = fOffset = 开机累计值 —— 比真实值多出 fBase（实测能虚增几千步）。
+            // 同一天内读数回退：**不再累加 offset**（offset 累加是虚增的根源：
+            // 一次误判就把「开机累计」整段算进今天，用户实测到七万多步）。
+            //   · 读数掉到接近 0 → 判定为真重启：基线直接重设为当前读数
+            //     （丢掉重启前那部分，宁可少算也不虚增）
+            //   · 只是变小了（陈旧读数 / 批次延迟）→ 这次读数整条作废，不动基线
             if (counter >= 0L && fLastRaw >= 0L && counter < fLastRaw) {
-                if (fLastRaw > fBase) fOffset += (fLastRaw - fBase);
-                fBase = 0L;
+                if (counter < REBOOT_MAX) {
+                    fBase = counter;
+                    fOffset = 0L;
+                } else {
+                    return lastKnown >= 0L ? lastKnown : 0L; // 陈旧读数：沿用上次值
+                }
             }
             if (counter >= 0L) fLastRaw = counter;
             // 检测器计数跨进程已续上；若仍回退（系统清零）则重设基线
@@ -344,8 +349,15 @@ public final class StepCounter implements SensorEventListener {
         long now = System.currentTimeMillis();
         boolean fresh = lastCounterAt > 0L && (now - lastCounterAt) <= COUNTER_FRESH_MS;
         if (counter < 0L) return dDelta;          // 计步器完全不可用
-        if (dDelta < 0L) return cDelta;           // 检测器不可用（理论上不会发生）
-        long out = fresh ? cDelta : Math.max(cDelta, dDelta);
+        if (cDelta < 0L) return dDelta;           // 读数回退：不采信计步器
+        long out;
+        if (dDelta > 0L && cDelta > dDelta * 3L + 5000L) {
+            // 交叉校验：计步器算出来的比检测器多 3 倍以上 —— 几乎一定是基线错乱
+            // （检测器只会漏计，不会虚高）。取检测器，别把几万步的假数字显示出去。
+            out = dDelta;
+        } else {
+            out = fresh ? cDelta : Math.max(cDelta, dDelta);
+        }
         return Math.min(DAILY_CAP, out);
     }
 

@@ -476,6 +476,24 @@ export default {
       this.picked = f
       this.amount = this.amount || '100'
     },
+    /**
+     * 菜名输入：给搜索匹配候选，并清掉上一次估算结果。
+     * ⚠️ 必须读事件里的值：v-model 的赋值 handler 与本 handler 的先后不保证，
+     * 直接读 this.dishName 可能拿到旧值（之前"搜了没反应"的原因之一）。
+     */
+    onDishInput(e) {
+      const v = e && e.detail && typeof e.detail.value === 'string' ? e.detail.value : this.dishName
+      this.dishName = v
+      this.dishResult = null
+      this.dishError = ''
+      this.dishCandidates = searchDishes(v, 8)
+    },
+    /** 点候选菜名：填进去并直接估算 */
+    pickDish(name) {
+      this.dishName = name
+      this.dishCandidates = searchDishes(name, 8)
+      this.doEstimate()
+    },
     doEstimate() {
       const r = estimateDish(this.dishName)
       if (!r.ok) {

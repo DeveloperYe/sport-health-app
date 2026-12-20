@@ -61,6 +61,12 @@ export function baseUsable(base) {
  * @param {string} today 'YYYY-MM-DD'
  * @returns {{rec:object, steps:number}} steps=-1 表示两路都不可用
  */
+/** 陈旧读数时沿用上次算出来的值（没有就 0） */
+function prevStepsOf(prev) {
+  const n = Number(prev && prev.steps)
+  return Number.isFinite(n) && n >= 0 ? n : 0
+}
+
 export function resolveTodaySteps(rec, cur, today) {
   const c = Number(cur && cur.counter)
   const d0 = Number(cur && cur.det)
@@ -97,15 +103,17 @@ export function resolveTodaySteps(rec, cur, today) {
     detBase = typeof prev.detBase === 'number' ? prev.detBase : 0
     lastRaw = typeof prev.lastRaw === 'number' ? prev.lastRaw : base
     offset = typeof prev.offset === 'number' ? prev.offset : 0
-    // 同一天内手机重启：counter 归零。
-    // ⚠️ 只能补「重启前**今天**已经走的部分」= lastRaw − base，并把 base 归零
-    //   （重启后 counter 从 0 重新累计）。
-    //   原来写的是 offset += lastRaw（把**开机以来的累计值**整个当成今天的），
-    //   而后面还有 counter >= base 的守卫（重启后 counter 远小于 base），
-    //   于是 cDelta = offset = 开机累计值 —— 比真实值多出 base（实测能虚增几千步）。
+    // 同一天内读数回退：**不再累加 offset**（虚增根源：一次误判就把开机累计整段算进今天）。
+    //   · 掉到接近 0 → 判定真重启：基线重设为当前读数（丢掉重启前那部分，宁可少算）
+    //   · 只是变小（陈旧读数）→ 这次读数作废，沿用上次值
     if (counter >= 0 && lastRaw >= 0 && counter < lastRaw) {
-      if (lastRaw > base) offset += lastRaw - base
-      base = 0
+      if (counter < REBOOT_MAX) {
+        base = counter
+        offset = 0
+        lastRaw = counter
+      } else {
+        return { rec: { date: today, base, detBase, lastRaw, offset }, steps: prevStepsOf(prev) }
+      }
     }
     if (counter >= 0) lastRaw = counter
     // 检测器计数回退（进程/系统清零）→ 重设基线
@@ -117,9 +125,12 @@ export function resolveTodaySteps(rec, cur, today) {
 
   const cDelta = offset + (counter >= base ? counter - base : 0)
   const dDelta = det >= detBase ? det - detBase : 0
-  // 单日上限：基线错乱时宁可截断，也不要把「开机累计」当成今天（用户反馈几十万步）
-  const steps = Math.min(DAILY_CAP, Math.max(cDelta, dDelta))
-  return { rec: nextRec, steps }
+  // 交叉校验：计步器算出来的比检测器多 3 倍以上 → 几乎一定是基线错乱
+  // （检测器只会漏计，不会虚高）。取检测器，别把几万步的假数字显示出去。
+  let steps = Math.max(cDelta, dDelta)
+  if (dDelta > 0 && cDelta > dDelta * 3 + 5000) steps = dDelta
+  // 单日上限：基线错乱时宁可截断，也不要把「开机累计」当成今天
+  return { rec: nextRec, steps: Math.min(DAILY_CAP, steps) }
 }
 
 /** 'YYYY-MM-DD' 相差天数；解析失败返回 1（按"隔一天"最保守） */
@@ -133,6 +144,10 @@ export function daysBetween(from, to) {
   const days = Math.round((b - a) / 86400000)
   return days < 0 ? 1 : days
 }
+
+/** 单日步数上限：正常一天到不了 8 万，超过就说明基线错了，宁可截断也别显示几十万 */
+/** 读数回退到这么小才认为是「手机重启」（开机后计步器从 0 开始）；更像是陈旧读数 */
+export const REBOOT_MAX = 3000
 
 /** 单日步数上限：正常一天到不了 8 万，超过就说明基线错了，宁可截断也别显示几十万 */
 export const DAILY_CAP = 80000
