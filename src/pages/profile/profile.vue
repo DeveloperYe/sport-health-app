@@ -211,6 +211,17 @@
       </view>
       <text class="hint">拖动即可，回到健康页就能看到三环变化（只影响本机显示，不改传感器真值）。</text>
     </view>
+    <!-- 实验功能：页面常驻（页面栈）。默认关；H5 上验证过会把页面弄丢，所以不默认开 -->
+    <view class="card">
+      <view class="card-head">
+        <text class="card-title">实验功能</text>
+      </view>
+      <view class="demo-row" @click="toggleStack">
+        <text class="demo-k">页面常驻</text>
+        <text class="demo-v">{{ stackOn ? '已开启' : '已关闭' }}</text>
+      </view>
+      <text class="hint">开启后三个主页面常驻内存，切换不再重建（可消除切页白屏）；关闭则恢复原来的切换方式。</text>
+    </view>
     <app-feedback />
 
     <app-tabbar current="profile" />  </view>
@@ -245,6 +256,7 @@ export default {
     return {
       navKey: 'profile',
       demo: { steps: 4000, exercise: 150, water: 4 },
+      stackOn: false, // 实验：页面常驻（页面栈）
       splashOn: shouldShowSplash(),
       themeOptions: THEME_OPTIONS,
       paletteKey: getPalette(),
@@ -344,9 +356,20 @@ export default {
     },
   },
   onShow() {
+    try {
+      this.stackOn = isStackEnabled()
+    } catch (e) {
+      /* ignore */
+    }
     this.reload()
   },
   methods: {
+    toggleStack() {
+      const next = !this.stackOn
+      setStackEnabled(next)
+      this.stackOn = next
+      this.$toast({ title: next ? '已开启页面常驻' : '已恢复默认切换', icon: 'none' })
+    },
     /** 拖动滑块：写进本机覆盖值（健康页读它来画三环） */
     onDemo(key, e) {
       const v = e && e.detail && e.detail.value != null ? Number(e.detail.value) : Number(e)

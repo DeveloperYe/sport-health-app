@@ -42,11 +42,25 @@ export function systemTheme() {
   const mm = safe(() => window.matchMedia('(prefers-color-scheme: dark)'), null)
   if (mm && typeof mm.matches === 'boolean') return mm.matches ? 'dark' : 'light'
   // #endif
-  // App 端：**先问 5+ 的 isDarkMode()**。
-  // 原来先读 uni.getSystemInfoSync().theme，不少 ROM 直接返回 'light'（不管系统实际是深色），
-  // 于是提前 return，「跟随系统」永远是白天（用户两次反馈"跟随系统是坏的"）。
+  // App 端按可靠度依次尝试（用户三次反馈"跟随系统是坏的"，说明前两路在真机上不可靠）：
+  //   ① Android Configuration.uiMode —— 系统权威值，所有 ROM 都准
+  //   ② plus.navigator.isDarkMode() —— DCloud 封装，部分 ROM 没有
+  //   ③ uni.getSystemInfoSync().theme —— 不少 ROM 直接返回 'light'（不管实际深浅）
   // ⚠️ 拿不到能力时要返回 null（不是 false）：false 会被当成"系统是亮色"，
   // 在没有 plus 的环境（H5 / 单测）里就会把「跟随系统」钉死在白天。
+  const cfgDark = safe(() => {
+    if (typeof plus === 'undefined' || !plus.android) return null
+    const main = plus.android.runtimeMainActivity()
+    if (!main) return null
+    const res = main.getResources()
+    const cfg = res && res.getConfiguration ? res.getConfiguration() : null
+    if (!cfg || typeof cfg.uiMode !== 'number') return null
+    // UI_MODE_NIGHT_MASK = 0x30，UI_MODE_NIGHT_YES = 0x20
+    return (cfg.uiMode & 0x30) === 0x20
+  }, null)
+  if (cfgDark === true) return 'dark'
+  if (cfgDark === false) return 'light'
+
   const darkMode = safe(() => {
     if (typeof plus === 'undefined' || !plus.navigator || !plus.navigator.isDarkMode) return null
     return !!plus.navigator.isDarkMode()

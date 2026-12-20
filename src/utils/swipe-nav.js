@@ -11,7 +11,7 @@
  * 切换仍然用 uni.reLaunch（与点 tabBar 同一路径）。
  */
 
-import { markDirection, playOut } from './page-transition.js'
+import { switchPage } from './nav.js'
 
 const ORDER = ['health', 'sport', 'profile']
 const URLS = {
@@ -52,12 +52,8 @@ export const swipeNavMixin = {
       if (idx < 0) return
       const next = dx < 0 ? idx + 1 : idx - 1 // 左滑 → 下一页
       if (next < 0 || next >= ORDER.length) return
-      // 先播退场动画，再切页；新页面按记下的方向播进场动画
-      const dir = dx < 0 ? 'next' : 'prev'
-      markDirection(dir)
-      playOut(this, dir).then(() => {
-        uni.reLaunch({ url: URLS[ORDER[next]] })
-      })
+      // 页面常驻：左滑下一页（压栈）、右滑上一页（退栈），自带原生转场
+      switchPage(URLS[ORDER[next]])
     },
   },
 }

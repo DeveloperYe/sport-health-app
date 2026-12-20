@@ -1064,6 +1064,16 @@ export default {
       sendTestNotification()
     },
     /** 首次安装（还没校准过）时问一次今日步数；只问一次，问过就不再弹 */
+  /** 演示账号的覆盖值（步数/运动热量/饮水）；没设置过返回 null */
+  demoOverride() {
+    try {
+      const v = uni.getStorageSync('fh_demo_override')
+      const o = typeof v === 'string' ? JSON.parse(v) : v
+      return o && typeof o === 'object' ? o : null
+    } catch (e) {
+      return null
+    }
+  },
   maybeAskCalib() {
     try {
       if (uni.getStorageSync('fh_step_calib_done')) return

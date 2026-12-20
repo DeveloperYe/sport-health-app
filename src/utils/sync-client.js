@@ -121,6 +121,19 @@ export function buildSnapshot(now = new Date()) {
 
 /** 把云端快照并进本地，返回实际写入的键数 */
 export function applySnapshot(snapshot) {
+  // ⚠️ 步数是**设备本地传感器**的数据，不是账号数据：
+  // 换设备登录时，云端记着"今天在另一台设备走了 2000 步"，而这台设备只有 300 步 ——
+  // 两者不能相加，也不能互相覆盖（会把基线弄乱、还会重复计）。
+  // 所以：云端快照里的今日步数只作为"其他设备"的信息保留，**不写进本机当日步数**。
+  const __cloudSteps = (() => {
+    try {
+      const d = snapshot && snapshot.data && snapshot.data.__daily
+      const row = d && d[dateStr()]
+      return row && typeof row.steps === 'number' ? row.steps : null
+    } catch (e) {
+      return null
+    }
+  })()
   if (!snapshot || !isObj(snapshot.data)) return 0
   const incoming = snapshot.data
   let written = 0
@@ -149,8 +162,23 @@ export function applySnapshot(snapshot) {
   }
 
   if (isObj(incoming.__daily)) {
+    const today = dateStr()
     for (const [d, v] of Object.entries(incoming.__daily)) {
-      if (writeKey(DAILY_PREFIX + d, v)) written++
+      let row = v
+      if (d === today && isObj(row)) {
+        // 今天的步数以**本机传感器**为准：云端那份是别的设备走的，既不能覆盖也不能相加。
+        // （用户指出：换设备登录时云端 2000 步、本机 300 步，混在一起基线就乱了）
+        const local = readKey(DAILY_PREFIX + d)
+        if (isObj(local) && typeof local.steps === 'number') row = { ...row, steps: local.steps }
+        if (__cloudSteps !== null) {
+          try {
+            uni.setStorageSync('fh_cloud_steps_' + d, __cloudSteps)
+          } catch (e) {
+            /* 记不下就算了 */
+          }
+        }
+      }
+      if (writeKey(DAILY_PREFIX + d, row)) written++
     }
   }
   return written

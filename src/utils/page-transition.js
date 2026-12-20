@@ -47,11 +47,13 @@ export function playOut(vm, dir, ms = 200) {
  */
 let overlay = null
 
-function snapshot(el) {
+export function snapshot(el) {
   try {
     if (typeof document === 'undefined') return
     if (overlay && overlay.isConnected) overlay.remove()
-    const clone = el.cloneNode(true)
+    const src = el || realPages()[realPages().length - 1]
+    if (!src) return
+    const clone = src.cloneNode(true)
     clone.setAttribute('data-fh-snap', '1')
     const ov = document.createElement('div')
     ov.setAttribute('data-fh-snap', '1')
@@ -132,4 +134,14 @@ function rootOf(vm) {
     /* ignore */
   }
   return null
+}
+
+/** 兜底：立刻移除快照遮罩（正常情况下它会在新页根节点出现后自动淡出） */
+export function clearSnapshot() {
+  try {
+    if (overlay && overlay.isConnected) overlay.remove()
+  } catch (e) {
+    /* ignore */
+  }
+  overlay = null
 }
