@@ -169,10 +169,16 @@
             placeholder-class="ph"
             @input="onDishInput"
           />
-          <!-- 搜索匹配：按输入给候选菜名，点了直接填进去 -->
-          <view class="dish-cands" v-if="dishCandidates.length">
-            <view class="dish-cand" v-for="d in dishCandidates" :key="d" @click="pickDish(d)">{{ d }}</view>
-          </view>
+          <!-- 候选菜名：样式与「搜食物」的结果列表完全一致（用户要求），点一条直接填入并估算 -->
+          <scroll-view scroll-y class="result-list" v-if="dishCandidates.length">
+            <view class="result" v-for="d in dishCandidates" :key="d" @click="pickDish(d)">
+              <view class="result-main">
+                <text class="result-name">{{ d }}</text>
+                <text class="result-sub">点这条直接估算</text>
+              </view>
+            </view>
+          </scroll-view>
+          <view class="empty" v-else-if="dishName">没找到匹配的菜名，可以直接点下面的「估算」</view>
           <view class="btn-mini" @click="doEstimate">估算</view>
           <view class="dish-box" v-if="dishResult">
             <text class="dish-line">
@@ -597,21 +603,6 @@ export default {
   font-size: 18rpx;
   color: var(--accent-text);
   background: var(--accent-soft);
-  border-radius: 999rpx;
-}
-.dish-cands {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12rpx;
-  margin: 14rpx 0 6rpx;
-}
-.dish-cand {
-  display: inline-block;
-  padding: 10rpx 22rpx;
-  font-size: 24rpx;
-  color: var(--text-1);
-  background: var(--bg-card);
-  border: 1rpx solid $border-subtle;
   border-radius: 999rpx;
 }
 .quick-info {

@@ -871,3 +871,50 @@ page {
    必须放在最后，让 .glass--strong / .app-tabbar 能覆盖 .glass 的默认值。 */
 @import './glass.scss';
 @import './glass-btn.scss';
+
+/* ── 主页面切换过渡（左右滑动 / 点 tab 共用）──────────────────────────
+   注意必须写在全局：写在组件 scoped 里会被 [data-v] 特异性压住。 */
+.fh-out-left {
+  animation: fh-out-left 0.16s ease-in forwards;
+}
+.fh-out-right {
+  animation: fh-out-right 0.16s ease-in forwards;
+}
+.fh-in-left {
+  animation: fh-in-left 0.26s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.fh-in-right {
+  animation: fh-in-right 0.26s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes fh-out-left {
+  to {
+    transform: translateX(-24%);
+    opacity: 0;
+  }
+}
+@keyframes fh-out-right {
+  to {
+    transform: translateX(24%);
+    opacity: 0;
+  }
+}
+@keyframes fh-in-left {
+  from {
+    transform: translateX(24%);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+@keyframes fh-in-right {
+  from {
+    transform: translateX(-24%);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}

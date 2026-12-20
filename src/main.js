@@ -4,6 +4,7 @@ import { themeMixin, initTheme } from './utils/theme.js'
 import AppFeedback from './components/app-feedback.vue'
 import { toast, confirm } from './utils/feedback.js'
 import { swipeNavMixin } from './utils/swipe-nav.js'
+import { playIn } from './utils/page-transition.js'
 
 export function createApp() {
   const app = createSSRApp(App)
@@ -24,6 +25,12 @@ export function createApp() {
   })
   // 左右滑动切换三个主页面（页面根元素需绑 @touchstart/@touchend，并给 navKey）
   app.mixin(swipeNavMixin)
+  // 切页进场动画：只有上一页记过方向才播（冷启动不播）
+  app.mixin({
+    onShow() {
+      playIn(this)
+    },
+  })
   // 启动即应用主题（跟随系统 / 白天 / 黑夜）
   initTheme()
   return {

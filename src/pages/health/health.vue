@@ -38,9 +38,12 @@
           :key="'h' + ring.key"
           :style="ring.haloStyle"
         ></view>
-        <view class="ring-layer" :class="{ active: focusRing === ring.key }" v-for="ring in rings" :key="ring.key" :style="ring.style"></view>
-        <!-- 弧两端的圆头：几何由 ringCaps 算，样式只给圆角兜底 -->
+        <!-- 轨道层：单独一层（端帽要夹在轨道与弧之间） -->
+        <view class="ring-track" v-for="ring in rings" :key="'t' + ring.key" :style="ring.trackStyle"></view>
+        <!-- 弧两端的圆头：整圆，画在轨道之上、弧之下 —— 压在弧上的那一半被弧盖住，
+             露出来的正好是伸出弧外的半圆（不用 clip-path，也没有接缝细线） -->
         <view class="ring-cap" :class="{ active: focusRing && cap.key.startsWith(focusRing) }" v-for="cap in ringCaps" :key="cap.key" :style="cap.style"></view>
+        <view class="ring-layer" :class="{ active: focusRing === ring.key }" v-for="ring in rings" :key="ring.key" :style="ring.style"></view>
         <view class="ring-center">
           <text class="ring-center-num">{{ centerValue }}</text>
           <text class="ring-center-unit">{{ centerUnit }}</text>
@@ -587,6 +590,18 @@ export default {
             borderColor: d.color,
             boxShadow: `0 0 22rpx ${d.color}, inset 0 0 14rpx ${d.color}`,
           },
+          // 轨道层：与弧同几何同遮罩，只画轨道色（端帽要夹在它和弧之间）
+          trackStyle: {
+            position: 'absolute',
+            left: offset + 'px',
+            top: offset + 'px',
+            width: diameter + 'px',
+            height: diameter + 'px',
+            borderRadius: '50%',
+            background: track,
+            WebkitMaskImage: maskFor,
+            maskImage: maskFor,
+          },
           style: {
             position: 'absolute',
             left: offset + 'px',
@@ -609,7 +624,7 @@ export default {
               background:
                 ratio >= 0.999
                   ? d.color
-                  : `conic-gradient(from 0deg, ${d.color2} 0deg, ${d.color} ${Math.min(deg * 0.55, Math.max(0, deg - capHalfDeg))}deg, ${d.head} ${Math.max(0, deg - capHalfDeg)}deg, ${d.head} ${deg}deg, ${track} ${deg}deg 360deg)`,
+                  : `conic-gradient(from 0deg, ${d.color2} 0deg, ${d.color} ${Math.min(deg * 0.55, Math.max(0, deg - capHalfDeg))}deg, ${d.head} ${Math.max(0, deg - capHalfDeg)}deg, ${d.head} ${deg}deg, transparent ${deg}deg 360deg)`,
             WebkitMaskImage: maskFor,
             maskImage: maskFor,
           },
@@ -648,11 +663,6 @@ export default {
           return {
             ...p,
             bg: isStart ? d.color2 : d.head, // 起点端帽=深色起点、终点端帽=头部高光（与渐变方向一致，接缝才自然）
-            // 只画"伸出弧外的那半个圆"：另一半本来压在弧上，颜色一样时会糊成一个圆饼，
-            // 起点处尤其突兀（用户反馈"三环的开头是平的/突兀"）。
-            // 终点端帽：弧按顺时针走，切线方向 = rotate(k×360°)；起点端帽：反向（12 点处朝左）。
-            clip: isStart ? 'polygon(0 0, 50% 0, 50% 100%, 0 100%)' : 'polygon(50% 0, 100% 0, 100% 100%, 50% 100%)',
-            rot: isStart ? 0 : ratio * 360,
           }
         })
         if (!pts.length) return
@@ -667,10 +677,7 @@ export default {
               marginLeft: -capD / 2 + 'px',
               marginTop: -capD / 2 + 'px',
               background: pt.bg,
-            clipPath: pt.clip,
-            WebkitClipPath: pt.clip,
-            transform: 'rotate(' + pt.rot + 'deg)',
-                },
+            },
           })
         })
       })

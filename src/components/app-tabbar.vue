@@ -54,6 +54,8 @@ const TABS = [
   { key: 'profile', text: '我的', url: '/pages/profile/profile', icon: iconMine, iconOn: '/static/tabbar/mine-active.png' },
 ]
 
+import { markDirection, playOut } from '@/utils/page-transition.js'
+
 export default {
   name: 'AppTabbar',
   props: {
@@ -80,6 +82,18 @@ export default {
       if (!it || it.key === this.current) return
       // ⚠️ 不要给 reLaunch 传 animationType / animationDuration：uni.reLaunch **不支持**这两个参数
       // （那是 navigateTo / redirectTo 的），真机上带上去会让新页面黑屏（test-102 用户反馈）。
+      // 过渡动画自己做：先给页面根节点播退场，再切页；新页在 onShow 里按方向播进场。
+      const order = ['health', 'sport', 'profile']
+      const cur = order.indexOf(this.current)
+      const nxt = order.indexOf(it.key)
+      if (cur >= 0 && nxt >= 0 && cur !== nxt) {
+        const dir = nxt > cur ? 'next' : 'prev'
+        markDirection(dir)
+        playOut(this, dir).then(() => {
+          uni.reLaunch({ url: it.url })
+        })
+        return
+      }
       uni.reLaunch({ url: it.url })
     },
   },
