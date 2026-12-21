@@ -11,16 +11,16 @@
       <view class="card-head">
         <text class="card-title">实验功能</text>
       </view>
-      <view class="demo-row" @click="toggleStack">
+      <view class="demo-row">
         <text class="demo-k">页面常驻</text>
-        <text class="demo-v">{{ stackOn ? '已开启' : '已关闭' }}</text>
+        <switch :checked="stackOn" color="var(--accent)" @change="onStackSwitch" />
       </view>
       <text class="hint">开启后三个主页面常驻内存，切换不再重建（可消除切页白屏）；关闭则恢复原来的切换方式。</text>
       <view class="demo-row">
         <text class="demo-k">主题诊断</text>
         <text class="demo-v">{{ themeDiag }}</text>
       </view>
-      <text class="hint">「主题诊断」显示 模式 / 当前主题。若选了「跟随系统」但这里不跟着变，把这一行发我。</text>
+      <text class="hint">显示：模式 / 当前主题 / 三路系统取值（cfg=系统配置 uiMode，nav=plus.navigator，uni=uni 系统信息）。选了「跟随系统」却不变时，把这一行原文发我。</text>
     </view>
     <!-- 顶部合并卡：账号（三态判定在 auth-guard 的 accountCardState，模板不写判断）+ 身体信息 -->
     <view class="card">
@@ -243,7 +243,7 @@ import {
   ACTIVITY_OPTIONS, calcBMR, calcBMI, calcLeanMass, calcTDEE, recommendGoals,
   bmiLabel as bmiTagOf,
 } from '@/utils/body-calc.js'
-import { THEME_OPTIONS, setThemeMode } from '@/utils/theme.js'
+import { THEME_OPTIONS, setThemeMode, systemThemeProbe } from '@/utils/theme.js'
 import { getPalette, setPalette, paletteOptions } from '@/utils/palette-apply.js'
 import { accountCardState, listAccounts, getSession } from '@/utils/auth-guard.js'
 import { syncNow, getSyncState } from '@/utils/sync-client.js'
@@ -285,7 +285,7 @@ export default {
     /** 主题诊断：模式 / 当前主题 / 系统实际深浅（用户反馈"跟随系统还是没做好"，用这行定位） */
     themeDiag() {
       try {
-        return `${this.themeMode} / ${this.theme}`
+        return `${this.themeMode} / ${this.theme} / ${systemThemeProbe()}`
       } catch (e) {
         return '-'
       }
@@ -377,6 +377,13 @@ export default {
     this.reload()
   },
   methods: {
+    /** 真正的开关控件（之前只是一行文字，没有可点的开关 —— 用户找不到） */
+    onStackSwitch(e) {
+      const next = !!(e && e.detail && e.detail.value)
+      setStackEnabled(next)
+      this.stackOn = next
+      this.$toast({ title: next ? '已开启页面常驻' : '已恢复默认切换', icon: 'none' })
+    },
     toggleStack() {
       const next = !this.stackOn
       setStackEnabled(next)

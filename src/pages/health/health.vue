@@ -374,6 +374,24 @@ import PermissionsGate from '@/components/permissions-gate.vue'
 import { getTodayData, getTargets } from '@/utils/storage.js'
 import { getTodaySteps } from '@/utils/health.js'
 import { nativeCalibrate, nativeStepsAvailable } from '@/utils/native-steps.js'
+
+/** 是否已拿到「身体活动 / 运动健康」权限（Android 10+ 是运行时权限） */
+function hasActivityPermission() {
+  try {
+    // #ifdef APP-PLUS
+    if (typeof plus === 'undefined' || !plus.android) return false
+    const main = plus.android.runtimeMainActivity()
+    if (!main) return false
+    const code = Number(plus.android.invoke(main, 'checkSelfPermission', 'android.permission.ACTIVITY_RECOGNITION'))
+    return code === 0
+    // #endif
+  } catch (e) {
+    return false
+  }
+  // #ifndef APP-PLUS
+  return false
+  // #endif
+}
 import { getWater, setWater } from '@/utils/diet-store.js'
 import { getReminderCfg, setReminderCfg, startWaterReminder, stopWaterReminder, ensureNotificationReady, sendTestNotification } from '@/utils/water-reminder.js'
 import { getBody, getGoals, saveGoals, today, getWeightLog, upsertWeight, saveBody } from '@/utils/body-store.js'
@@ -1078,6 +1096,9 @@ export default {
     try {
       if (uni.getStorageSync('fh_step_calib_done')) return
       if (!nativeStepsAvailable()) return // H5 / 原生不可用就不问
+      // ⚠️ 必须等「运动健康 / 身体活动」权限授权之后才弹（用户指出）：
+      // 没授权时传感器根本不出数，这时候问用户"今天走了多少步"毫无意义。
+      if (!hasActivityPermission()) return
       this.showCalib = true
     } catch (e) {
       /* ignore */

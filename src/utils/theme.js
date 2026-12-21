@@ -295,3 +295,39 @@ export const THEME_OPTIONS = [
   { value: 'light', label: '白天', icon: '☀️' },
   { value: 'dark', label: '黑夜', icon: '🌙' },
 ]
+
+/**
+ * 诊断用：把三路系统深浅取值的**原始值**都返回，方便真机定位「跟随系统」到底卡在哪。
+ * 形如：cfg=0x20(dark) nav=n/a uni=light
+ */
+export function systemThemeProbe() {
+  let cfg = 'n/a'
+  let nav = 'n/a'
+  let uniTheme = 'n/a'
+  try {
+    if (typeof plus !== 'undefined' && plus.android) {
+      const main = plus.android.runtimeMainActivity()
+      const res = main && main.getResources ? main.getResources() : null
+      const c = res && res.getConfiguration ? res.getConfiguration() : null
+      if (c && typeof c.uiMode === 'number') {
+        cfg = '0x' + c.uiMode.toString(16) + ((c.uiMode & 0x30) === 0x20 ? '(dark)' : '(light)')
+      }
+    }
+  } catch (e) {
+    cfg = 'err'
+  }
+  try {
+    if (typeof plus !== 'undefined' && plus.navigator && plus.navigator.isDarkMode) {
+      nav = plus.navigator.isDarkMode() ? 'dark' : 'light'
+    }
+  } catch (e) {
+    nav = 'err'
+  }
+  try {
+    const t = uni.getSystemInfoSync().theme
+    uniTheme = t || 'empty'
+  } catch (e) {
+    uniTheme = 'err'
+  }
+  return `cfg=${cfg} nav=${nav} uni=${uniTheme}`
+}
