@@ -166,6 +166,19 @@
     <view class="card">
       <view class="card-head">
         <text class="card-title">外观</text>
+      <view class="sched-row" v-if="themeMode === 'auto'">
+        <text class="sched-k">深色开始</text>
+        <view class="sched-step" @click="bumpSchedule('darkStart', -1)">−</view>
+        <text class="sched-v num">{{ pad2(schedule.darkStart) }}:00</text>
+        <view class="sched-step" @click="bumpSchedule('darkStart', 1)">＋</view>
+      </view>
+      <view class="sched-row" v-if="themeMode === 'auto'">
+        <text class="sched-k">浅色开始</text>
+        <view class="sched-step" @click="bumpSchedule('lightStart', -1)">−</view>
+        <text class="sched-v num">{{ pad2(schedule.lightStart) }}:00</text>
+        <view class="sched-step" @click="bumpSchedule('lightStart', 1)">＋</view>
+      </view>
+      <text class="hint" v-if="themeMode === 'auto'">定时切换：到点自动换深浅（默认 19:00 深色 → 07:00 浅色）。</text>
         <text class="card-extra">白天 / 黑夜</text>
       </view>
       <view class="tseg">
@@ -243,7 +256,7 @@ import {
   ACTIVITY_OPTIONS, calcBMR, calcBMI, calcLeanMass, calcTDEE, recommendGoals,
   bmiLabel as bmiTagOf,
 } from '@/utils/body-calc.js'
-import { THEME_OPTIONS, setThemeMode, systemThemeProbe } from '@/utils/theme.js'
+import { THEME_OPTIONS, setThemeMode, systemThemeProbe, getSchedule, setSchedule } from '@/utils/theme.js'
 import { getPalette, setPalette, paletteOptions } from '@/utils/palette-apply.js'
 import { accountCardState, listAccounts, getSession } from '@/utils/auth-guard.js'
 import { syncNow, getSyncState } from '@/utils/sync-client.js'
@@ -262,6 +275,7 @@ export default {
       navKey: 'profile',
       demo: { steps: 4000, exercise: 150, water: 4 },
       stackOn: false, // 实验：页面常驻（页面栈）
+      schedule: { darkStart: 19, lightStart: 7 },
       splashOn: shouldShowSplash(),
       themeOptions: THEME_OPTIONS,
       paletteKey: getPalette(),
@@ -369,6 +383,11 @@ export default {
     },
   },
   created() {
+    try {
+      this.schedule = getSchedule()
+    } catch (e) {
+      /* ignore */
+    }
     try {
       this.stackOn = isStackEnabled()
     } catch (e) {
@@ -740,6 +759,35 @@ export default {
   background: var(--bg-card-2);
   border: 1rpx solid var(--line);
 }
+.sched-row {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+  margin-top: 16rpx;
+}
+.sched-k {
+  flex: 1;
+  font-size: 26rpx;
+  color: $text-main;
+}
+.sched-step {
+  width: 56rpx;
+  height: 56rpx;
+  line-height: 52rpx;
+  text-align: center;
+  border-radius: 50%;
+  background: var(--bg-card-2);
+  border: 1rpx solid $border-subtle;
+  font-size: 30rpx;
+  color: $text-main;
+}
+.sched-v {
+  width: 110rpx;
+  text-align: center;
+  font-size: 28rpx;
+  color: $text-main;
+}
+
 .tseg-item {
   flex: 1;
   display: flex;

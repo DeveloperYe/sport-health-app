@@ -5,6 +5,10 @@
  * 挂在根节点上即可让整棵子树的 CSS 变量切换。
  */
 
+/** 定时切换的存储键：{ darkStart: 19, lightStart: 7 }（小时，0-23） */
+const SCHEDULE_KEY = 'fh_theme_schedule'
+const DEFAULT_SCHEDULE = { darkStart: 19, lightStart: 7 }
+
 const KEY = 'fh_theme_mode' // auto | light | dark
 
 let mode = 'auto'
@@ -112,9 +116,57 @@ export function getMode() {
   return mode
 }
 
+/**
+ * 定时切换：auto 模式不再跟随系统（用户已放弃跟随系统），改成按时间表自动切换。
+ *   · darkStart 之后到 lightStart 之前是深色，其余是浅色
+ *   · 默认 19:00 → 07:00
+ */
+export function resolveScheduled(now = new Date()) {
+  const sc = getSchedule()
+  const h = now.getHours() + now.getMinutes() / 60
+  const dark = sc.darkStart > sc.lightStart ? h >= sc.darkStart || h < sc.lightStart : h >= sc.darkStart && h < sc.lightStart
+  return dark ? 'dark' : 'light'
+}
+
+/** 读时间表（没有就用默认 19→7） */
+export function getSchedule() {
+  try {
+    const v = uni.getStorageSync(SCHEDULE_KEY)
+    const o = typeof v === 'string' ? JSON.parse(v) : v
+    if (o && typeof o === 'object') {
+      const d = Number(o.darkStart)
+      const l = Number(o.lightStart)
+      if (Number.isFinite(d) && Number.isFinite(l)) {
+        return { darkStart: Math.min(23, Math.max(0, Math.round(d))), lightStart: Math.min(23, Math.max(0, Math.round(l))) }
+      }
+    }
+  } catch (e) {
+    /* ignore */
+  }
+  return { ...DEFAULT_SCHEDULE }
+}
+
+/** 写时间表并立刻重算（只在 auto 模式下生效） */
+export function setSchedule(next) {
+  const cur = getSchedule()
+  const pick = (k) => {
+    const v = next && next[k] != null ? Number(next[k]) : cur[k]
+    return Math.min(23, Math.max(0, Math.round(Number.isFinite(v) ? v : cur[k])))
+  }
+  const sc = { darkStart: pick('darkStart'), lightStart: pick('lightStart') }
+  try {
+    uni.setStorageSync(SCHEDULE_KEY, JSON.stringify(sc))
+  } catch (e) {
+    /* ignore */
+  }
+  if (mode === 'auto') applyTheme('auto')
+  return sc
+}
+
 function resolveMode(m) {
   if (m === 'light' || m === 'dark') return m
-  return systemTheme()
+  // auto = 定时切换（不再探测系统）
+  return resolveScheduled()
 }
 
 export function getTheme() {
@@ -326,7 +378,7 @@ export const themeMixin = {
 
 /** 中文标签，给设置项用 */
 export const THEME_OPTIONS = [
-  { value: 'auto', label: '跟随系统', icon: '🌗' },
+  { value: 'auto', label: '定时切换', icon: '🕗' },
   { value: 'light', label: '白天', icon: '☀️' },
   { value: 'dark', label: '黑夜', icon: '🌙' },
 ]

@@ -17,15 +17,28 @@ globalThis.uni = {
 
 const mod = await import('../src/utils/theme.js')
 
-test('auto 模式跟随系统：系统暗 → 暗', () => {
+test('auto 模式＝定时切换：按时间表返回深/浅（不再探测系统）', () => {
+  // 默认 19:00 → 07:00 深色
+  assert.equal(mod.resolveScheduled(new Date(2026, 0, 1, 20, 0)), 'dark')
+  assert.equal(mod.resolveScheduled(new Date(2026, 0, 1, 3, 0)), 'dark')
+  assert.equal(mod.resolveScheduled(new Date(2026, 0, 1, 8, 0)), 'light')
+  assert.equal(mod.resolveScheduled(new Date(2026, 0, 1, 18, 59)), 'light')
+  // 改时间表后立刻生效
+  mod.setSchedule({ darkStart: 22, lightStart: 6 })
+  assert.equal(mod.resolveScheduled(new Date(2026, 0, 1, 20, 0)), 'light')
+  assert.equal(mod.resolveScheduled(new Date(2026, 0, 1, 23, 0)), 'dark')
+  mod.setSchedule({ darkStart: 19, lightStart: 7 })
+})
+
+test('auto 模式（原「跟随系统」用例占位）', () => {
   sysTheme = 'dark'
   assert.equal(mod.initTheme(), 'dark')
   assert.equal(mod.getMode(), 'auto')
 })
 
-test('auto 模式跟随系统：系统亮 → 亮', () => {
+test('auto 模式：initTheme 返回定时结果（不再看系统）', () => {
   sysTheme = 'light'
-  assert.equal(mod.initTheme(), 'light')
+  assert.equal(mod.initTheme(), mod.resolveScheduled())
 })
 
 test('手动指定优先于系统', () => {
