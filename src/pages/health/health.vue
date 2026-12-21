@@ -353,9 +353,10 @@
         <text class="calib-title">校准今日步数</text>
         <text class="calib-desc">系统计步器只记录"开机以来的总步数"，不会告诉我们今天从哪开始。{{ '\n' }}请看一下手机自带的计步/健康 App 显示的**今日步数**，填进来我们就能对齐。</text>
         <input class="calib-inp" type="number" v-model="calibText" placeholder="例如 3500" placeholder-class="ph" />
+        <text class="calib-msg" v-if="calibMsg">{{ calibMsg }}</text>
         <view class="calib-actions">
           <view class="calib-btn ghost" @click="skipCalib">以后再说</view>
-          <view class="calib-btn primary" @click="confirmCalib">校准</view>
+          <view class="calib-btn primary" @click="confirmCalib">{{ calibBusy ? '读取中…' : '校准' }}</view>
         </view>
       </view>
     </view>
@@ -373,7 +374,7 @@ import { PALETTES } from '@/utils/palette-presets.js'
 import PermissionsGate from '@/components/permissions-gate.vue'
 import { getTodayData, getTargets } from '@/utils/storage.js'
 import { getTodaySteps } from '@/utils/health.js'
-import { nativeCalibrate, nativeStepsAvailable } from '@/utils/native-steps.js'
+import { nativeCalibrate, nativeStepsAvailable, nativeBranches, nativeStepsEnsure } from '@/utils/native-steps.js'
 
 /** 是否已拿到「身体活动 / 运动健康」权限（Android 10+ 是运行时权限） */
 function hasActivityPermission() {
@@ -424,6 +425,8 @@ export default {
     return {
       navKey: 'health',
       showCalib: false, // 首次安装的步数校准框
+      calibBusy: false,
+      calibMsg: '',
       calibText: '',
       splashOn: shouldShowSplash(),
       ringSize: 0,
@@ -1112,18 +1115,38 @@ export default {
       /* ignore */
     }
   },
-  confirmCalib() {
+  async confirmCalib() {
     const n = Math.round(Number(this.calibText) || 0)
-    if (n < 0) return
-    const ok = nativeCalibrate(n)
-    this.showCalib = false
+    if (n < 0 || this.calibBusy) return
+    this.calibBusy = true
+    this.calibMsg = '正在读取计步器…'
     try {
-      uni.setStorageSync('fh_step_calib_done', 1)
+      // 先确保监听已注册，再等计步器出第一帧（最多 5 秒）
+      nativeStepsEnsure()
+      const t0 = Date.now()
+      while (Date.now() - t0 < 5000) {
+        const b = nativeBranches()
+        if (b && Number(b.counter) >= 0) break
+        await new Promise((r) => setTimeout(r, 300))
+      }
+      const ok = nativeCalibrate(n)
+      if (ok) {
+        this.showCalib = false
+        try {
+          uni.setStorageSync('fh_step_calib_done', 1)
+        } catch (e) {
+          /* ignore */
+        }
+        this.$toast({ title: `已校准为 ${n} 步`, icon: 'none' })
+        this.refresh()
+      } else {
+        // 失败时把框留着，并说清原因，别让用户以为点过了
+        this.calibMsg = '没能写入校准值，请再点一次「校准」'
+      }
     } catch (e) {
-      /* ignore */
+      this.calibMsg = '校准出错，请再试一次'
     }
-    this.$toast({ title: ok ? `已校准为 ${n} 步` : '计步器还没就绪，稍后再试', icon: 'none' })
-    if (ok) this.refresh()
+    this.calibBusy = false
   },
 
   async refresh() {
@@ -1356,6 +1379,12 @@ export default {
   border: 1rpx solid $border-subtle;
   font-size: 30rpx;
   color: $text-main;
+}
+.calib-msg {
+  display: block;
+  margin-top: 14rpx;
+  font-size: 22rpx;
+  color: var(--warm-text);
 }
 .calib-actions {
   display: flex;

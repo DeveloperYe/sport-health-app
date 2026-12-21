@@ -191,16 +191,21 @@ public final class StepCounter implements SensorEventListener {
     public static boolean calibrateToday(Context ctx, int todaySteps) {
         try {
             StepCounter sc = get(ctx);
-            if (sc.counter < 0L) return false; // 还没有计步器读数，校准不了
             long want = Math.max(0L, Math.min(DAILY_CAP, (long) todaySteps));
-            long base = sc.counter - want;
-            if (base < 0L) base = 0L;
-            sc.fBase = base;
-            sc.fOffset = 0L;
+            // ⚠️ 计步器（counter）可能还没出数 —— 刚授权后传感器要几百毫秒到几秒才有第一帧，
+            //    有些机型甚至只有检测器、没有 counter。原来这里直接 return false，
+            //    用户看到的就是"计步器还没就绪"（实测反馈）。
+            //    现在：**账本今日项一定对齐**（检测器那一路），counter 有读数才顺带对齐基线。
+            sc.ledgerToday = want;
             sc.fDate = todayStr();
-            sc.fLastRaw = sc.counter;
             sc.fDetBase = sc.detTotal;
-            sc.ledgerToday = want; // 账本今日项也对齐，避免检测器那一路把今天拉回去
+            sc.fOffset = 0L;
+            if (sc.counter >= 0L) {
+                long base = sc.counter - want;
+                if (base < 0L) base = 0L;
+                sc.fBase = base;
+                sc.fLastRaw = sc.counter;
+            }
             sc.persist(true);
             return true;
         } catch (Throwable t) {
