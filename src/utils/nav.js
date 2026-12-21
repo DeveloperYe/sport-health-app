@@ -34,14 +34,17 @@ export function syncStack(currentUrl) {
   else stack = [cur]
 }
 
-/** 切换后自检：800ms 后当前页不是目标页，就用 reLaunch 兜底（页面栈方案在某些端不稳时自愈） */
+/**
+ * 切换后自检：1.2 秒后当前页不是目标页，就用 reLaunch 兜底。
+ * ⚠️ 只在能**确定**当前页时才动作（getCurrentPages 有值）。H5 上它返回空数组，
+ * 这时绝不兜底 —— 误判会把已经切好的页面 reLaunch 掉，比不兜底更糟。
+ */
 function selfHeal(url, target) {
   setTimeout(() => {
     try {
-      let cur = ''
       const pages = typeof getCurrentPages === 'function' ? getCurrentPages() : []
-      if (pages && pages.length) cur = norm(pages[pages.length - 1].route || '')
-      if (!cur && typeof location !== 'undefined' && location.hash) cur = norm(location.hash.replace('#', ''))
+      if (!pages || !pages.length) return
+      const cur = norm(pages[pages.length - 1].route || '')
       if (cur && cur !== target) {
         stack = [target]
         uni.reLaunch({ url })
@@ -49,16 +52,36 @@ function selfHeal(url, target) {
     } catch (e) {
       /* ignore */
     }
-  }, 800)
+  }, 1200)
 }
 
-/** 实验开关：默认关。打开后三个主页面常驻（页面栈），关掉就是原来的 reLaunch */
+/**
+ * 页面常驻开关：**默认开**（用户已决定走页面常驻）。
+ * 只有显式存过 0 才退回 reLaunch（出问题时的逃生门：「我的 → 实验功能 → 页面常驻」关掉）。
+ */
 export function isStackEnabled() {
   try {
-    return uni.getStorageSync('fh_nav_stack_enabled') === 1 || uni.getStorageSync('fh_nav_stack_enabled') === '1'
+    const v = uni.getStorageSync('fh_nav_stack_enabled')
+    return v === 0 || v === '0' ? false : true
   } catch (e) {
-    return false
+    return true
   }
+}
+
+/** 当前页 route（App 用 getCurrentPages，H5 用 location.hash；都拿不到返回空串） */
+function currentRoute() {
+  try {
+    const pages = typeof getCurrentPages === 'function' ? getCurrentPages() : []
+    if (pages && pages.length) return norm(pages[pages.length - 1].route || '')
+  } catch (e) {
+    /* ignore */
+  }
+  try {
+    if (typeof location !== 'undefined' && location.hash) return norm(location.hash.replace('#', ''))
+  } catch (e) {
+    /* ignore */
+  }
+  return ''
 }
 
 export function setStackEnabled(on) {
@@ -86,6 +109,12 @@ export function switchPage(url) {
     return 'relaunch'
   }
   try {
+    // 栈是空的（刚启动 / 刚被重置）：先把当前页补进栈底，
+    // 否则第一次压栈后栈里只有目标页，之后"退回上一页"会当成新页面再压一次。
+    if (!stack.length) {
+      const cur = currentRoute()
+      if (cur && cur !== target) stack = [cur]
+    }
     const top = stack[stack.length - 1]
     if (top === target) return 'same'
     const idx = stack.indexOf(target)

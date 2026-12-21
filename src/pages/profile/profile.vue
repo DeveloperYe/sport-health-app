@@ -15,7 +15,7 @@
         <text class="demo-k">页面常驻</text>
         <switch :checked="stackOn" color="var(--accent)" @change="onStackSwitch" />
       </view>
-      <text class="hint">开启后三个主页面常驻内存，切换不再重建（可消除切页白屏）；关闭则恢复原来的切换方式。</text>
+      <text class="hint">页面常驻**默认已开启**：三个主页面常驻内存，切换不再重建（消除切页白屏，运动页后台继续渲染）。若切页异常，可在这里关掉退回旧方式。</text>
       <view class="demo-row">
         <text class="demo-k">主题诊断</text>
         <text class="demo-v">{{ themeDiag }}</text>
