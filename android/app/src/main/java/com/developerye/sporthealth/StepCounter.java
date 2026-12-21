@@ -213,6 +213,24 @@ public final class StepCounter implements SensorEventListener {
         }
     }
 
+    /**
+     * 校准后强制重算：把"陈旧读数"早退条件清掉并立刻返回今日步数。
+     *
+     * 为什么需要：computeSteps 里有一条"读数比 lastRaw 小就整条作废、沿用上次值"的保护；
+     * 校准刚写完基线时，如果 counter 还没跟上最新值，就会命中这条早退，
+     * 页面读到的还是校准前的旧数字（用户反馈"校准成功但三环不变，要大退重进才刷新"）。
+     */
+    public static int forceRefresh(Context ctx) {
+        try {
+            StepCounter sc = get(ctx);
+            if (sc.counter >= 0L) sc.fLastRaw = sc.counter;
+            sc.persist(true);
+            return sc.stepsNow();
+        } catch (Throwable t) {
+            return -1;
+        }
+    }
+
     /** 每天零点后由闹钟调用：促使状态滚动到新的一天（此时 counter 最接近零点值） */
     public static void rolloverNow(Context ctx) {
         try {

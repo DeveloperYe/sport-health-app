@@ -374,7 +374,7 @@ import { PALETTES } from '@/utils/palette-presets.js'
 import PermissionsGate from '@/components/permissions-gate.vue'
 import { getTodayData, getTargets } from '@/utils/storage.js'
 import { getTodaySteps } from '@/utils/health.js'
-import { nativeCalibrate, nativeStepsAvailable, nativeBranches, nativeStepsEnsure } from '@/utils/native-steps.js'
+import { nativeCalibrate, nativeStepsAvailable, nativeBranches, nativeStepsEnsure, nativeForceRefresh } from '@/utils/native-steps.js'
 
 /** 是否已拿到「身体活动 / 运动健康」权限（Android 10+ 是运行时权限） */
 function hasActivityPermission() {
@@ -1138,23 +1138,35 @@ export default {
           /* ignore */
         }
         // 校准后必须**立刻重读并强制重绘**：用户反馈"校准成功但三环不变，要大退重进才刷新"。
-        // 这里先重读一次拿到真实值打出来（便于判断是原生没生效还是界面没重绘），
-        // 再连续刷新两次（原生落盘与页面重绘之间可能差一拍）。
+        // 之前只做了 refresh()，仍然不刷新 —— 根因在原生侧：computeSteps 有一条
+        // "读数比 lastRaw 小就整条作废、沿用上次值"的保护，校准刚写完基线时会命中它。
+        // 所以这里调 forceRefresh() 把那条早退条件清掉，再连续重读几次（原生与页面可能差一拍）。
         let now = -1
         try {
-          now = Number(await getTodaySteps()) || 0
+          now = nativeForceRefresh()
         } catch (e) {
           now = -1
         }
+        if (now < 0) {
+          try {
+            now = Number(await getTodaySteps()) || 0
+          } catch (e) {
+            now = -1
+          }
+        }
         this.steps = now >= 0 ? now : n
         await this.refresh()
-        setTimeout(() => {
-          try {
-            this.refresh()
-          } catch (e) {
-            /* ignore */
-          }
-        }, 800)
+        for (const delay of [600, 1500, 3000]) {
+          setTimeout(async () => {
+            try {
+              const v = nativeForceRefresh()
+              if (v >= 0) this.steps = v
+              await this.refresh()
+            } catch (e) {
+              /* ignore */
+            }
+          }, delay)
+        }
         this.$toast({
           title: now >= 0 ? `已校准：输入 ${n}，当前读数 ${now}` : `已校准为 ${n} 步`,
           icon: 'none',

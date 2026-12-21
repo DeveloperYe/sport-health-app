@@ -154,3 +154,19 @@ export function nativeCalibrate(steps) {
     return false
   }
 }
+
+/**
+ * 校准后强制重算今日步数（清掉"陈旧读数"早退条件）。
+ * @returns {number} 今日步数；-1 表示原生不可用
+ */
+export function nativeForceRefresh() {
+  const c = load()
+  if (!c) return -1
+  nativeStepsEnsure()
+  try {
+    const v = Number(c.forceRefresh(ctx))
+    return Number.isFinite(v) ? v : -1
+  } catch (e) {
+    return -1
+  }
+}
