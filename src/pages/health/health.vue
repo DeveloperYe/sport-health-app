@@ -1137,8 +1137,28 @@ export default {
         } catch (e) {
           /* ignore */
         }
-        this.$toast({ title: `已校准为 ${n} 步`, icon: 'none' })
-        this.refresh()
+        // 校准后必须**立刻重读并强制重绘**：用户反馈"校准成功但三环不变，要大退重进才刷新"。
+        // 这里先重读一次拿到真实值打出来（便于判断是原生没生效还是界面没重绘），
+        // 再连续刷新两次（原生落盘与页面重绘之间可能差一拍）。
+        let now = -1
+        try {
+          now = Number(await getTodaySteps()) || 0
+        } catch (e) {
+          now = -1
+        }
+        this.steps = now >= 0 ? now : n
+        await this.refresh()
+        setTimeout(() => {
+          try {
+            this.refresh()
+          } catch (e) {
+            /* ignore */
+          }
+        }, 800)
+        this.$toast({
+          title: now >= 0 ? `已校准：输入 ${n}，当前读数 ${now}` : `已校准为 ${n} 步`,
+          icon: 'none',
+        })
       } else {
         // 失败时把框留着，并说清原因，别让用户以为点过了
         this.calibMsg = '没能写入校准值，请再点一次「校准」'

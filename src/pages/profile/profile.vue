@@ -368,6 +368,13 @@ export default {
       return calcTDEE(this.bmr, this.form.activity, 0)
     },
   },
+  created() {
+    try {
+      this.stackOn = isStackEnabled()
+    } catch (e) {
+      /* ignore */
+    }
+  },
   onShow() {
     try {
       this.stackOn = isStackEnabled()
@@ -381,8 +388,13 @@ export default {
     onStackSwitch(e) {
       const next = !!(e && e.detail && e.detail.value)
       setStackEnabled(next)
-      this.stackOn = next
-      this.$toast({ title: next ? '已开启页面常驻' : '已恢复默认切换', icon: 'none' })
+      // 回读校验：写盘失败的话开关会"切走再回来就回退"（用户实测）
+      const back = isStackEnabled()
+      this.stackOn = back
+      this.$toast({
+        title: back === next ? (next ? '已开启页面常驻' : '已恢复默认切换') : '开关没存上，请再点一次',
+        icon: 'none',
+      })
     },
     toggleStack() {
       const next = !this.stackOn

@@ -11,6 +11,40 @@ let mode = 'auto'
 let current = 'dark'
 const subs = []
 
+/**
+ * 读 Configuration.uiMode（系统深浅的权威值）。
+ *
+ * 实测：直接写 cfg.uiMode 在真机上拿不到（诊断显示 cfg=n/a）——
+ * plus.android 对**实例字段**不直接暴露属性，必须走反射。
+ * 依次尝试：直接属性 → plus.android.getAttribute → 反射 getField('uiMode').getInt(cfg)
+ */
+function readUiMode(cfg) {
+  if (!cfg) return null
+  try {
+    const v = cfg.uiMode
+    if (typeof v === 'number') return v
+  } catch (e) {
+    /* ignore */
+  }
+  try {
+    if (plus.android.getAttribute) {
+      const v = plus.android.getAttribute(cfg, 'uiMode')
+      if (typeof v === 'number') return v
+    }
+  } catch (e) {
+    /* ignore */
+  }
+  try {
+    const cls = plus.android.invoke(cfg, 'getClass')
+    const field = plus.android.invoke(cls, 'getField', 'uiMode')
+    const v = plus.android.invoke(field, 'getInt', cfg)
+    if (typeof v === 'number') return v
+  } catch (e) {
+    /* ignore */
+  }
+  return null
+}
+
 function safe(fn, fallback) {
   try {
     return fn()
@@ -54,9 +88,10 @@ export function systemTheme() {
     if (!main) return null
     const res = main.getResources()
     const cfg = res && res.getConfiguration ? res.getConfiguration() : null
-    if (!cfg || typeof cfg.uiMode !== 'number') return null
+    const uiMode = readUiMode(cfg)
+    if (uiMode === null) return null
     // UI_MODE_NIGHT_MASK = 0x30，UI_MODE_NIGHT_YES = 0x20
-    return (cfg.uiMode & 0x30) === 0x20
+    return (uiMode & 0x30) === 0x20
   }, null)
   if (cfgDark === true) return 'dark'
   if (cfgDark === false) return 'light'
@@ -305,16 +340,27 @@ export function systemThemeProbe() {
   let nav = 'n/a'
   let uniTheme = 'n/a'
   try {
-    if (typeof plus !== 'undefined' && plus.android) {
+    if (typeof plus === 'undefined' || !plus.android) {
+      cfg = 'no-plus'
+    } else {
       const main = plus.android.runtimeMainActivity()
-      const res = main && main.getResources ? main.getResources() : null
-      const c = res && res.getConfiguration ? res.getConfiguration() : null
-      if (c && typeof c.uiMode === 'number') {
-        cfg = '0x' + c.uiMode.toString(16) + ((c.uiMode & 0x30) === 0x20 ? '(dark)' : '(light)')
+      if (!main) cfg = 'no-activity'
+      else {
+        const res = main.getResources ? main.getResources() : null
+        if (!res) cfg = 'no-resources'
+        else {
+          const c = res.getConfiguration ? res.getConfiguration() : null
+          if (!c) cfg = 'no-config'
+          else {
+            const uiMode = readUiMode(c)
+            if (uiMode === null) cfg = 'no-uiMode'
+            else cfg = '0x' + uiMode.toString(16) + ((uiMode & 0x30) === 0x20 ? '(dark)' : '(light)')
+          }
+        }
       }
     }
   } catch (e) {
-    cfg = 'err'
+    cfg = 'err:' + String((e && e.message) || e).slice(0, 40)
   }
   try {
     if (typeof plus !== 'undefined' && plus.navigator && plus.navigator.isDarkMode) {
