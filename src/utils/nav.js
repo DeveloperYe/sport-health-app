@@ -123,10 +123,9 @@ export function switchPage(url) {
       const delta = stack.length - 1 - idx
       if (delta > 0) {
         stack = stack.slice(0, idx + 1)
-        // ⚠️ 明确关掉转场：页面栈自带的原生滑入滑出在真机上把切页动画搞坏了
-        // （用户反馈），这里要的是**瞬时切换、不要动画**。
-        // navigateBack / navigateTo 支持 animationType（reLaunch 不支持，别给它传）。
-        uni.navigateBack({ delta, animationType: 'none', animationDuration: 0 })
+        // ⚠️ 绝对不要给 navigateTo / navigateBack 传 animationType / animationDuration：
+        //    真机上会直接黑屏（2026-12-19 给 reLaunch 传这两个参数也是同样事故）。
+        uni.navigateBack({ delta })
         selfHeal(url, target)
         return 'back'
       }
@@ -137,9 +136,7 @@ export function switchPage(url) {
     stack = [...stack, target]
     uni.navigateTo({
       url,
-      // 同上：不要转场
-      animationType: 'none',
-      animationDuration: 0,
+      // ⚠️ 同上：不要传动画参数（会黑屏）
       fail: () => {
         // 压栈失败就退回 reLaunch，并把栈重置成目标页
         stack = [target]
