@@ -30,9 +30,9 @@ test('auto 模式＝定时切换：按时间表返回深/浅（不再探测系�
   mod.setSchedule({ darkStart: 19, lightStart: 7 })
 })
 
-test('auto 模式（原「跟随系统」用例占位）', () => {
+test('auto 模式：initTheme 返回定时结果（与时区/钟点无关）', () => {
   sysTheme = 'dark'
-  assert.equal(mod.initTheme(), 'dark')
+  assert.equal(mod.initTheme(), mod.resolveScheduled())
   assert.equal(mod.getMode(), 'auto')
 })
 
