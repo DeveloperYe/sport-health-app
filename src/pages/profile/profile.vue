@@ -16,11 +16,6 @@
         <switch :checked="stackOn" color="var(--accent)" @change="onStackSwitch" />
       </view>
       <text class="hint">页面常驻默认关闭（当前走稳定的旧切换方式）。打开后三个主页面常驻内存、切换不再重建；该功能在真机上还没验证通过，出问题请立刻关掉。</text>
-      <view class="demo-row">
-        <text class="demo-k">主题诊断</text>
-        <text class="demo-v">{{ themeDiag }}</text>
-      </view>
-      <text class="hint">显示：模式 / 当前主题 / 三路系统取值（cfg=系统配置 uiMode，nav=plus.navigator，uni=uni 系统信息）。选了「跟随系统」却不变时，把这一行原文发我。</text>
     </view>
     <!-- 顶部合并卡：账号（三态判定在 auth-guard 的 accountCardState，模板不写判断）+ 身体信息 -->
     <view class="card">
@@ -256,7 +251,7 @@ import {
   ACTIVITY_OPTIONS, calcBMR, calcBMI, calcLeanMass, calcTDEE, recommendGoals,
   bmiLabel as bmiTagOf,
 } from '@/utils/body-calc.js'
-import { THEME_OPTIONS, setThemeMode, systemThemeProbe, getSchedule, setSchedule } from '@/utils/theme.js'
+import { THEME_OPTIONS, setThemeMode, getSchedule, setSchedule } from '@/utils/theme.js'
 import { getPalette, setPalette, paletteOptions } from '@/utils/palette-apply.js'
 import { accountCardState, listAccounts, getSession } from '@/utils/auth-guard.js'
 import { syncNow, getSyncState } from '@/utils/sync-client.js'
@@ -296,14 +291,6 @@ export default {
   },
   computed: {
     /** 只有演示账号（手机号尾号 8088 / 用户名「演示账号」）才显示演示面板 */
-    /** 主题诊断：模式 / 当前主题 / 系统实际深浅（用户反馈"跟随系统还是没做好"，用这行定位） */
-    themeDiag() {
-      try {
-        return `${this.themeMode} / ${this.theme} / ${systemThemeProbe()}`
-      } catch (e) {
-        return '-'
-      }
-    },
     isDemo() {
       try {
         // 云端会话（尾号 / 用户名）或本机账号（完整手机号）任一命中即可

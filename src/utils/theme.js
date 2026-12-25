@@ -15,40 +15,6 @@ let mode = 'auto'
 let current = 'dark'
 const subs = []
 
-/**
- * 读 Configuration.uiMode（系统深浅的权威值）。
- *
- * 实测：直接写 cfg.uiMode 在真机上拿不到（诊断显示 cfg=n/a）——
- * plus.android 对**实例字段**不直接暴露属性，必须走反射。
- * 依次尝试：直接属性 → plus.android.getAttribute → 反射 getField('uiMode').getInt(cfg)
- */
-function readUiMode(cfg) {
-  if (!cfg) return null
-  try {
-    const v = cfg.uiMode
-    if (typeof v === 'number') return v
-  } catch (e) {
-    /* ignore */
-  }
-  try {
-    if (plus.android.getAttribute) {
-      const v = plus.android.getAttribute(cfg, 'uiMode')
-      if (typeof v === 'number') return v
-    }
-  } catch (e) {
-    /* ignore */
-  }
-  try {
-    const cls = plus.android.invoke(cfg, 'getClass')
-    const field = plus.android.invoke(cls, 'getField', 'uiMode')
-    const v = plus.android.invoke(field, 'getInt', cfg)
-    if (typeof v === 'number') return v
-  } catch (e) {
-    /* ignore */
-  }
-  return null
-}
-
 function safe(fn, fallback) {
   try {
     return fn()
@@ -73,44 +39,6 @@ function callApi(fn) {
 }
 
 /** 系统当前主题（拿不到就当白天，白底更常见也更安全） */
-export function systemTheme() {
-  // #ifdef H5
-  // 实测：uni.getSystemInfoSync().theme 在 H5 恒为空 → 「跟随系统」永远不生效。
-  // 浏览器环境用 prefers-color-scheme 才是准的。
-  const mm = safe(() => window.matchMedia('(prefers-color-scheme: dark)'), null)
-  if (mm && typeof mm.matches === 'boolean') return mm.matches ? 'dark' : 'light'
-  // #endif
-  // App 端按可靠度依次尝试（用户三次反馈"跟随系统是坏的"，说明前两路在真机上不可靠）：
-  //   ① Android Configuration.uiMode —— 系统权威值，所有 ROM 都准
-  //   ② plus.navigator.isDarkMode() —— DCloud 封装，部分 ROM 没有
-  //   ③ uni.getSystemInfoSync().theme —— 不少 ROM 直接返回 'light'（不管实际深浅）
-  // ⚠️ 拿不到能力时要返回 null（不是 false）：false 会被当成"系统是亮色"，
-  // 在没有 plus 的环境（H5 / 单测）里就会把「跟随系统」钉死在白天。
-  const cfgDark = safe(() => {
-    if (typeof plus === 'undefined' || !plus.android) return null
-    const main = plus.android.runtimeMainActivity()
-    if (!main) return null
-    const res = main.getResources()
-    const cfg = res && res.getConfiguration ? res.getConfiguration() : null
-    const uiMode = readUiMode(cfg)
-    if (uiMode === null) return null
-    // UI_MODE_NIGHT_MASK = 0x30，UI_MODE_NIGHT_YES = 0x20
-    return (uiMode & 0x30) === 0x20
-  }, null)
-  if (cfgDark === true) return 'dark'
-  if (cfgDark === false) return 'light'
-
-  const darkMode = safe(() => {
-    if (typeof plus === 'undefined' || !plus.navigator || !plus.navigator.isDarkMode) return null
-    return !!plus.navigator.isDarkMode()
-  }, null)
-  if (darkMode === true) return 'dark'
-  if (darkMode === false) return 'light'
-  const t = safe(() => uni.getSystemInfoSync().theme, '')
-  if (t === 'dark') return 'dark'
-  if (t === 'light') return 'light'
-  return 'light'
-}
 
 export function getMode() {
   return mode
@@ -387,45 +315,3 @@ export const THEME_OPTIONS = [
  * 诊断用：把三路系统深浅取值的**原始值**都返回，方便真机定位「跟随系统」到底卡在哪。
  * 形如：cfg=0x20(dark) nav=n/a uni=light
  */
-export function systemThemeProbe() {
-  let cfg = 'n/a'
-  let nav = 'n/a'
-  let uniTheme = 'n/a'
-  try {
-    if (typeof plus === 'undefined' || !plus.android) {
-      cfg = 'no-plus'
-    } else {
-      const main = plus.android.runtimeMainActivity()
-      if (!main) cfg = 'no-activity'
-      else {
-        const res = main.getResources ? main.getResources() : null
-        if (!res) cfg = 'no-resources'
-        else {
-          const c = res.getConfiguration ? res.getConfiguration() : null
-          if (!c) cfg = 'no-config'
-          else {
-            const uiMode = readUiMode(c)
-            if (uiMode === null) cfg = 'no-uiMode'
-            else cfg = '0x' + uiMode.toString(16) + ((uiMode & 0x30) === 0x20 ? '(dark)' : '(light)')
-          }
-        }
-      }
-    }
-  } catch (e) {
-    cfg = 'err:' + String((e && e.message) || e).slice(0, 40)
-  }
-  try {
-    if (typeof plus !== 'undefined' && plus.navigator && plus.navigator.isDarkMode) {
-      nav = plus.navigator.isDarkMode() ? 'dark' : 'light'
-    }
-  } catch (e) {
-    nav = 'err'
-  }
-  try {
-    const t = uni.getSystemInfoSync().theme
-    uniTheme = t || 'empty'
-  } catch (e) {
-    uniTheme = 'err'
-  }
-  return `cfg=${cfg} nav=${nav} uni=${uniTheme}`
-}
