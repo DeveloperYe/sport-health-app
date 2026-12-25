@@ -16,8 +16,6 @@
  *
  * 兜底：任何异常退回 reLaunch（并把栈重置成目标页），保证可用性。
  */
-import { snapshot, clearSnapshot } from './page-transition.js'
-
 /** 我们的页面栈（route 列表，栈顶在最后） */
 let stack = []
 
@@ -98,15 +96,11 @@ export function switchPage(url) {
   const target = norm(url)
   if (!target) return 'error'
   if (!isStackEnabled()) {
-    // 默认路径：reLaunch（销毁重建）+ 旧页快照挡白屏
+    // 默认路径：最原始的 reLaunch，不带任何额外动作
+    // （旧页快照遮罩已撤：它是全屏 fixed 遮罩，真机上盖住新页面就是"黑屏"，
+    //   而且用户早就反馈过"快照盖白屏没用"）
     stack = [target]
-    snapshot()
-    uni.reLaunch({
-      url,
-      complete: () => {
-        setTimeout(clearSnapshot, 1500)
-      },
-    })
+    uni.reLaunch({ url })
     return 'relaunch'
   }
   try {
@@ -132,8 +126,6 @@ export function switchPage(url) {
       }
       return 'same'
     }
-    // 第一次进这个页面：先盖一层旧页快照挡住它挂载期间的白屏
-    snapshot()
     stack = [...stack, target]
     uni.navigateTo({
       url,
@@ -148,7 +140,6 @@ export function switchPage(url) {
         }
       },
       complete: () => {
-        setTimeout(clearSnapshot, 1500)
         selfHeal(url, target)
       },
     })
