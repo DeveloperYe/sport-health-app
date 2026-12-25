@@ -6,17 +6,6 @@
     @touchstart="onSwipeStart"
     @touchend="onSwipeEnd"
   >
-    <!-- 实验功能：页面常驻（页面栈）+ 主题诊断。放在**页面最顶部**，避免被底部 tabbar 挡住找不到 -->
-    <view class="card">
-      <view class="card-head">
-        <text class="card-title">实验功能</text>
-      </view>
-      <view class="demo-row">
-        <text class="demo-k">页面常驻</text>
-        <switch :checked="stackOn" color="var(--accent)" @change="onStackSwitch" />
-      </view>
-      <text class="hint">页面常驻默认关闭（当前走稳定的旧切换方式）。打开后三个主页面常驻内存、切换不再重建；该功能在真机上还没验证通过，出问题请立刻关掉。</text>
-    </view>
     <!-- 顶部合并卡：账号（三态判定在 auth-guard 的 accountCardState，模板不写判断）+ 身体信息 -->
     <view class="card">
       <view class="acard" v-if="accountCard">
@@ -161,19 +150,6 @@
     <view class="card">
       <view class="card-head">
         <text class="card-title">外观</text>
-      <view class="sched-row" v-if="themeMode === 'auto'">
-        <text class="sched-k">深色开始</text>
-        <view class="sched-step" @click="bumpSchedule('darkStart', -1)">−</view>
-        <text class="sched-v num">{{ pad2(schedule.darkStart) }}:00</text>
-        <view class="sched-step" @click="bumpSchedule('darkStart', 1)">＋</view>
-      </view>
-      <view class="sched-row" v-if="themeMode === 'auto'">
-        <text class="sched-k">浅色开始</text>
-        <view class="sched-step" @click="bumpSchedule('lightStart', -1)">−</view>
-        <text class="sched-v num">{{ pad2(schedule.lightStart) }}:00</text>
-        <view class="sched-step" @click="bumpSchedule('lightStart', 1)">＋</view>
-      </view>
-      <text class="hint" v-if="themeMode === 'auto'">定时切换：到点自动换深浅（默认 19:00 深色 → 07:00 浅色）。</text>
         <text class="card-extra">白天 / 黑夜</text>
       </view>
       <view class="tseg">
@@ -251,7 +227,7 @@ import {
   ACTIVITY_OPTIONS, calcBMR, calcBMI, calcLeanMass, calcTDEE, recommendGoals,
   bmiLabel as bmiTagOf,
 } from '@/utils/body-calc.js'
-import { THEME_OPTIONS, setThemeMode, getSchedule, setSchedule } from '@/utils/theme.js'
+import { THEME_OPTIONS, setThemeMode } from '@/utils/theme.js'
 import { getPalette, setPalette, paletteOptions } from '@/utils/palette-apply.js'
 import { accountCardState, listAccounts, getSession } from '@/utils/auth-guard.js'
 import { syncNow, getSyncState } from '@/utils/sync-client.js'
@@ -269,8 +245,6 @@ export default {
     return {
       navKey: 'profile',
       demo: { steps: 4000, exercise: 150, water: 4 },
-      stackOn: false, // 实验：页面常驻（页面栈）
-      schedule: { darkStart: 19, lightStart: 7 },
       splashOn: shouldShowSplash(),
       themeOptions: THEME_OPTIONS,
       paletteKey: getPalette(),
@@ -369,45 +343,10 @@ export default {
       return calcTDEE(this.bmr, this.form.activity, 0)
     },
   },
-  created() {
-    try {
-      this.schedule = getSchedule()
-    } catch (e) {
-      /* ignore */
-    }
-    try {
-      this.stackOn = isStackEnabled()
-    } catch (e) {
-      /* ignore */
-    }
-  },
   onShow() {
-    try {
-      this.stackOn = isStackEnabled()
-    } catch (e) {
-      /* ignore */
-    }
     this.reload()
   },
   methods: {
-    /** 真正的开关控件（之前只是一行文字，没有可点的开关 —— 用户找不到） */
-    onStackSwitch(e) {
-      const next = !!(e && e.detail && e.detail.value)
-      setStackEnabled(next)
-      // 回读校验：写盘失败的话开关会"切走再回来就回退"（用户实测）
-      const back = isStackEnabled()
-      this.stackOn = back
-      this.$toast({
-        title: back === next ? (next ? '已开启页面常驻' : '已恢复默认切换') : '开关没存上，请再点一次',
-        icon: 'none',
-      })
-    },
-    toggleStack() {
-      const next = !this.stackOn
-      setStackEnabled(next)
-      this.stackOn = next
-      this.$toast({ title: next ? '已开启页面常驻' : '已恢复默认切换', icon: 'none' })
-    },
     /** 拖动滑块：写进本机覆盖值（健康页读它来画三环） */
     onDemo(key, e) {
       const v = e && e.detail && e.detail.value != null ? Number(e.detail.value) : Number(e)
@@ -746,35 +685,6 @@ export default {
   background: var(--bg-card-2);
   border: 1rpx solid var(--line);
 }
-.sched-row {
-  display: flex;
-  align-items: center;
-  gap: 16rpx;
-  margin-top: 16rpx;
-}
-.sched-k {
-  flex: 1;
-  font-size: 26rpx;
-  color: $text-main;
-}
-.sched-step {
-  width: 56rpx;
-  height: 56rpx;
-  line-height: 52rpx;
-  text-align: center;
-  border-radius: 50%;
-  background: var(--bg-card-2);
-  border: 1rpx solid $border-subtle;
-  font-size: 30rpx;
-  color: $text-main;
-}
-.sched-v {
-  width: 110rpx;
-  text-align: center;
-  font-size: 28rpx;
-  color: $text-main;
-}
-
 .tseg-item {
   flex: 1;
   display: flex;
