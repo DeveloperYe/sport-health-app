@@ -397,7 +397,11 @@ public final class StepCounter implements SensorEventListener {
             if (detTotal < fDetBase) fDetBase = detTotal;
         }
 
-        if (counter < 0L && detTotal <= 0L) return -1L;
+        // ⚠️ 早退条件要把账本算进去：校准后 counter 可能还是 -1（传感器没出数），
+        //    这时如果按原条件早退返回 -1，页面读到的就是 0 —— 用户实测
+        //    "已校准：输入 4161，当前读数 0"，进 App 三环也不更新。
+        //    账本里有校准值时必须照常返回（下面 counter < 0 会走 dDelta）。
+        if (counter < 0L && detTotal <= 0L && ledgerToday <= 0L) return -1L;
 
         // 不再叠加 offset（见构造器里的说明）
         long cDelta = 0L;

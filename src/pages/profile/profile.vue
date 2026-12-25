@@ -164,7 +164,20 @@
           <text class="tseg-label">{{ opt.label }}</text>
         </view>
       </view>
-      <text class="hint">选「跟随系统」时，会随手机的深色模式自动切换。</text>
+      <text class="hint" v-if="themeMode !== 'auto'">选「定时切换」后可以自己定深浅的切换时间。</text>
+      <view class="sched-row" v-if="themeMode === 'auto'">
+        <text class="sched-k">深色开始</text>
+        <view class="sched-step" @click="bumpSchedule('darkStart', -1)">−</view>
+        <text class="sched-v num">{{ pad2(schedule.darkStart) }}:00</text>
+        <view class="sched-step" @click="bumpSchedule('darkStart', 1)">＋</view>
+      </view>
+      <view class="sched-row" v-if="themeMode === 'auto'">
+        <text class="sched-k">浅色开始</text>
+        <view class="sched-step" @click="bumpSchedule('lightStart', -1)">−</view>
+        <text class="sched-v num">{{ pad2(schedule.lightStart) }}:00</text>
+        <view class="sched-step" @click="bumpSchedule('lightStart', 1)">＋</view>
+      </view>
+      <text class="hint" v-if="themeMode === 'auto'">到点自动切换（按手机本地时间）。改完立刻生效。</text>
 
       <!-- 配色方案：六套，写入 fh_palette 并注入 CSS 变量（真实页面与 APK 生效） -->
       <view class="pseg-head">
@@ -227,7 +240,7 @@ import {
   ACTIVITY_OPTIONS, calcBMR, calcBMI, calcLeanMass, calcTDEE, recommendGoals,
   bmiLabel as bmiTagOf,
 } from '@/utils/body-calc.js'
-import { THEME_OPTIONS, setThemeMode } from '@/utils/theme.js'
+import { THEME_OPTIONS, setThemeMode, getSchedule, setSchedule } from '@/utils/theme.js'
 import { getPalette, setPalette, paletteOptions } from '@/utils/palette-apply.js'
 import { accountCardState, listAccounts, getSession } from '@/utils/auth-guard.js'
 import { syncNow, getSyncState } from '@/utils/sync-client.js'
@@ -247,6 +260,7 @@ export default {
       demo: { steps: 4000, exercise: 150, water: 4 },
       splashOn: shouldShowSplash(),
       themeOptions: THEME_OPTIONS,
+      schedule: { darkStart: 19, lightStart: 7 },
       paletteKey: getPalette(),
       paletteOptions: paletteOptions(),
       form: { sex: 'male', age: '', height: '', weight: '', bodyFat: '', activity: 1.2 },
@@ -344,6 +358,11 @@ export default {
     },
   },
   onShow() {
+    try {
+      this.schedule = getSchedule()
+    } catch (e) {
+      /* ignore */
+    }
     this.reload()
   },
   methods: {
@@ -685,6 +704,35 @@ export default {
   background: var(--bg-card-2);
   border: 1rpx solid var(--line);
 }
+.sched-row {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+  margin-top: 16rpx;
+}
+.sched-k {
+  flex: 1;
+  font-size: 26rpx;
+  color: $text-main;
+}
+.sched-step {
+  width: 56rpx;
+  height: 56rpx;
+  line-height: 52rpx;
+  text-align: center;
+  border-radius: 50%;
+  background: var(--bg-card-2);
+  border: 1rpx solid $border-subtle;
+  font-size: 30rpx;
+  color: $text-main;
+}
+.sched-v {
+  width: 110rpx;
+  text-align: center;
+  font-size: 28rpx;
+  color: $text-main;
+}
+
 .tseg-item {
   flex: 1;
   display: flex;
