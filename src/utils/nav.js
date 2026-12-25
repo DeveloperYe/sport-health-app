@@ -56,15 +56,16 @@ function selfHeal(url, target) {
 }
 
 /**
- * 页面常驻开关：**默认开**（用户已决定走页面常驻）。
- * 只有显式存过 0 才退回 reLaunch（出问题时的逃生门：「我的 → 实验功能 → 页面常驻」关掉）。
+ * 页面常驻开关：**默认关**。
+ * 页面栈在真机上还没验证通过（出过黑屏），所以默认走原来稳定的 reLaunch；
+ * 只有在「我的 → 实验功能 → 页面常驻」里显式打开（存 1）才启用页面常驻。
  */
 export function isStackEnabled() {
   try {
     const v = uni.getStorageSync('fh_nav_stack_enabled')
-    return v === 0 || v === '0' ? false : true
+    return v === 1 || v === '1'
   } catch (e) {
-    return true
+    return false
   }
 }
 
