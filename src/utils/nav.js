@@ -97,7 +97,7 @@ export function switchPage(url) {
   if (!target) return 'error'
   // 完整页面栈（三个页面全常驻）优先；默认关
   if (!isStackEnabled()) {
-    // 运动页常驻（默认开）
+    // 运动页常驻（默认关；显式存 fh_nav_sport_stack=1 才开）
     if (isSportStackEnabled()) return switchSportStack(url, target)
   }
   if (!isStackEnabled()) {
@@ -174,13 +174,18 @@ const SPORT = 'pages/sport/sport'
 let sportAlive = false
 let above = 0
 
-/** 运动页常驻开关：默认开；显式存 0 才关 */
+/**
+ * 运动页常驻开关：**默认关**（行为回到 test-138 的纯 reLaunch，用户确认那版切页没问题）。
+ * 上一版默认开导致「按了切页闪一下又弹回当前页」—— 根因是我自己缓存的 above 计数
+ * 和真实页面栈对不上（连点 / 切换中途 onShow 时），navigateBack 的 delta 算错。
+ * 要开：uni.setStorageSync('fh_nav_sport_stack', 1)
+ */
 export function isSportStackEnabled() {
   try {
     const v = uni.getStorageSync('fh_nav_sport_stack')
-    return !(v === 0 || v === '0')
+    return v === 1 || v === '1'
   } catch (e) {
-    return true
+    return false
   }
 }
 
@@ -221,6 +226,9 @@ function sportSelfHeal(url, target) {
 
 /** 运动页常驻版的切换 */
 function switchSportStack(url, target) {
+  // ⚠️ 决策前先按**真实页面栈**重算，不吃缓存 —— 缓存和真实栈对不上时
+  //    navigateBack 的 delta 会算错，表现就是「闪一下又弹回当前页」。
+  syncSportStack()
   const from = currentRoute()
   if (from === SPORT) {
     if (target === SPORT) return 'same'
