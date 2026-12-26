@@ -4,7 +4,7 @@ import { themeMixin, initTheme } from './utils/theme.js'
 import AppFeedback from './components/app-feedback.vue'
 import { toast, confirm } from './utils/feedback.js'
 import { swipeNavMixin } from './utils/swipe-nav.js'
-import { syncStack } from './utils/nav.js'
+import { syncStack, syncSportStack } from './utils/nav.js'
 
 export function createApp() {
   const app = createSSRApp(App)
@@ -33,6 +33,8 @@ export function createApp() {
         const cur = pages && pages.length ? pages[pages.length - 1] : null
         const route = cur && (cur.route || (cur.$page && cur.$page.fullPath))
         syncStack(route || (typeof location !== 'undefined' ? location.hash.replace('#/', '') : ''))
+        // 运动页常驻：按真实页面栈校准（用户按系统返回键后栈会变）
+        syncSportStack()
       } catch (e) {
         /* ignore */
       }

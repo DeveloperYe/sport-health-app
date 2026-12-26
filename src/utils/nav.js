@@ -95,6 +95,11 @@ export function setStackEnabled(on) {
 export function switchPage(url) {
   const target = norm(url)
   if (!target) return 'error'
+  // 完整页面栈（三个页面全常驻）优先；默认关
+  if (!isStackEnabled()) {
+    // 运动页常驻（默认开）
+    if (isSportStackEnabled()) return switchSportStack(url, target)
+  }
   if (!isStackEnabled()) {
     // 默认路径：最原始的 reLaunch，不带任何额外动作
     // （旧页快照遮罩已撤：它是全屏 fixed 遮罩，真机上盖住新页面就是"黑屏"，
@@ -153,4 +158,103 @@ export function switchPage(url) {
       return 'error'
     }
   }
+}
+
+/* ════════════════════════════════════════════════════════════════════════
+ * 运动页常驻（用户选定方案）：只让运动页留在页面栈里继续运行
+ *   · 从运动页切走 → navigateTo 压栈（运动页的 webview 不销毁，地图/轨迹继续渲染）
+ *   · 从别的页切回运动页 → navigateBack 退栈（运动页原样回来）
+ *   · 其他页面之间 → 仍然 reLaunch（风险面只覆盖运动页这一条链路）
+ *   · 完整页面栈（三个页面全常驻）仍可用 fh_nav_stack_enabled=1 打开
+ * ════════════════════════════════════════════════════════════════════════ */
+
+const SPORT = 'pages/sport/sport'
+
+/** 运动页是否还在栈里；上面压了几页 */
+let sportAlive = false
+let above = 0
+
+/** 运动页常驻开关：默认开；显式存 0 才关 */
+export function isSportStackEnabled() {
+  try {
+    const v = uni.getStorageSync('fh_nav_sport_stack')
+    return !(v === 0 || v === '0')
+  } catch (e) {
+    return true
+  }
+}
+
+/**
+ * 用真实页面栈校准我们的记录（App 上 getCurrentPages 可靠；H5 返回空数组就沿用自己的记录）。
+ * 页面 onShow 时调用 —— 用户按系统返回键后栈会变，必须重新对齐。
+ */
+export function syncSportStack() {
+  try {
+    const pages = typeof getCurrentPages === 'function' ? getCurrentPages() : []
+    if (!pages || !pages.length) return
+    const routes = pages.map((p) => norm((p && p.route) || ''))
+    const i = routes.indexOf(SPORT)
+    sportAlive = i >= 0
+    above = sportAlive ? routes.length - 1 - i : 0
+  } catch (e) {
+    /* ignore */
+  }
+}
+
+/** 切换后自检：只在能确定当前页时动作（App 上 getCurrentPages 有值） */
+function sportSelfHeal(url, target) {
+  setTimeout(() => {
+    try {
+      const pages = typeof getCurrentPages === 'function' ? getCurrentPages() : []
+      if (!pages || !pages.length) return
+      const cur = norm(pages[pages.length - 1].route || '')
+      if (cur && cur !== target) {
+        sportAlive = false
+        above = 0
+        uni.reLaunch({ url })
+      }
+    } catch (e) {
+      /* ignore */
+    }
+  }, 1200)
+}
+
+/** 运动页常驻版的切换 */
+function switchSportStack(url, target) {
+  const from = currentRoute()
+  if (from === SPORT) {
+    if (target === SPORT) return 'same'
+    // 从运动页切走：压栈，运动页留着继续跑
+    // ⚠️ 绝不传 animationType / animationDuration（真机上会黑屏）
+    sportAlive = true
+    above = 1
+    uni.navigateTo({
+      url,
+      fail: () => {
+        sportAlive = false
+        above = 0
+        try {
+          uni.reLaunch({ url })
+        } catch (e) {
+          /* ignore */
+        }
+      },
+      complete: () => sportSelfHeal(url, target),
+    })
+    return 'push'
+  }
+  if (target === SPORT && sportAlive && above > 0) {
+    // 切回运动页：退栈，运动页原样回来
+    const delta = above
+    sportAlive = false
+    above = 0
+    uni.navigateBack({ delta })
+    sportSelfHeal(url, target)
+    return 'back'
+  }
+  // 其他页面之间（或运动页不在栈里）：照旧 reLaunch
+  sportAlive = false
+  above = 0
+  uni.reLaunch({ url })
+  return 'relaunch'
 }
