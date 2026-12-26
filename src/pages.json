@@ -3,25 +3,37 @@
 		{
 			"path": "pages/health/health",
 			"style": {
-				"navigationBarTitleText": "健康"
+				"navigationBarTitleText": "健康",
+				"app-plus": {
+					"animationType": "none"
+				}
 			}
 		},
 		{
 			"path": "pages/sport/sport",
 			"style": {
-				"navigationBarTitleText": "运动"
+				"navigationBarTitleText": "运动",
+				"app-plus": {
+					"animationType": "none"
+				}
 			}
 		},
 		{
 			"path": "pages/profile/profile",
 			"style": {
-				"navigationBarTitleText": "我的"
+				"navigationBarTitleText": "我的",
+				"app-plus": {
+					"animationType": "none"
+				}
 			}
 		},
 		{
 			"path": "pages/diet/diet",
 			"style": {
-				"navigationBarTitleText": "饮食记录"
+				"navigationBarTitleText": "饮食记录",
+				"app-plus": {
+					"animationType": "none"
+				}
 			}
 		},
 		{
