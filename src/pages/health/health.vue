@@ -694,7 +694,10 @@ export default {
       defs.forEach((d) => {
         const capD = d.band + this.ringCapBoost
         const ratio = Math.min(1, Math.max(0, d.p / 100))
-        const pts = capCenters({ r: d.r, ratio, key: d.key, band: d.band, cx, capD, minStartRatio: 0.06 }).map((p) => {
+        // 起点端帽**始终要画**：原来按 6% 门槛跳过，进度很小时起点就是一道平切口
+        // （用户截图：外环 3% 时 12 点位置是平的）。两个端帽在极小进度下会重叠成一个小圆点，
+        // 那也比平切口好看。
+        const pts = capCenters({ r: d.r, ratio, key: d.key, band: d.band, cx, capD }).map((p) => {
           const isStart = p.key.endsWith('-start')
           return {
             ...p,
