@@ -43,7 +43,7 @@ export function setSession(session) {
  */
 export function apiRequest(action, opt = {}) {
   const method = opt.method || 'GET'
-  const timeout = opt.timeout || 15000
+  const timeout = opt.timeout || 20000
 
   if (!isApiConfigured()) {
     return Promise.resolve({ ok: false, status: 0, data: null, error: 'not_configured' })
@@ -76,7 +76,19 @@ export function apiRequest(action, opt = {}) {
         const code = (data && data.error) || (status === 429 ? 'rate_limited' : status ? 'http_' + status : 'network_error')
         resolve({ ok: false, status, data, error: code, retryAfter: Number(res.header && (res.header['Retry-After'] || res.header['retry-after'])) || 0 })
       },
-      fail: () => resolve({ ok: false, status: 0, data: null, error: 'network_error' }),
+      // ⚠️ 带上 uni 给的具体失败原因（errMsg），并归类成能直接给用户看的错误码：
+      //    之前一律 network_error，用户只看到笼统的「网络不通」，
+      //    没法区分是域名解析失败、连接超时、证书错误还是被拒绝。
+      fail: (err) => {
+        const msg = String((err && (err.errMsg || err.message)) || '')
+        const low = msg.toLowerCase()
+        let code = 'network_error'
+        if (/dns|resolve|hostname|域名/.test(low)) code = 'net_dns'
+        else if (/timeout|timed out|超时/.test(low)) code = 'net_timeout'
+        else if (/ssl|tls|certificate|证书/.test(low)) code = 'net_tls'
+        else if (/refused|econnrefused|拒绝|reset/.test(low)) code = 'net_refused'
+        resolve({ ok: false, status: 0, data: null, error: code, detail: msg })
+      },
     })
   })
 }
@@ -88,6 +100,14 @@ export function errorText(code) {
       return '云端还没配置（当前仅本地保存）'
     case 'network_error':
       return '网络不通，数据仍在本地'
+    case 'net_dns':
+      return '域名解析失败（换个网络再试）'
+    case 'net_timeout':
+      return '连接超时（网络太慢或被拦截）'
+    case 'net_tls':
+      return '安全连接失败（证书问题）'
+    case 'net_refused':
+      return '连接被拒绝（服务器没响应）'
     case 'rate_limited':
       return '操作太频繁，稍后再试'
     case 'invalid_app_key':
